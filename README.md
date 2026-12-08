@@ -29,7 +29,7 @@ The latest release is [**v0.9.2**](https://github.com/mattkuhnQAAI/sfiii-native/
 | Windows 10/11 x64 | [Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.2/SFIII-Native-0.9.2-win64.zip) | Local Scenario 3 intro, harbor and selected gameplay routes; broader campaign and some changed-frame comparisons remain unvalidated. |
 | Linux x86-64 | [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.2/SFIII-Native-0.9.2-linux-x86_64.tar.gz) | Hosted native build and synthetic validation; real-disc gameplay and physical-device behavior remain unvalidated. |
 | Apple Silicon macOS 13+ | [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.2/SFIII-Native-0.9.2-darwin-aarch64.tar.gz) | Hosted ARM64 build and synthetic validation; real-disc gameplay, physical controllers and hardware audio remain unvalidated. Ad-hoc signed, not Apple-notarized. |
-| Optional Windows graphics builder | [Separate builder ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.0/SFIII-Offline-Graphics-Builder-0.9.0-Windows-x64.zip) | Builds experimental artwork locally from your own discs. In-game artwork checks are strongest in Scenario 2; AI widescreen remains unsupported. |
+| Optional Windows graphics builder | [Separate builder ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/builder-v0.9.3/SFIII-Offline-Graphics-Builder-0.9.3-Windows-x64.zip) | Builds experimental artwork locally from your own discs. In-game artwork checks are strongest in Scenario 2; AI widescreen remains unsupported. |
 
 Checksums and platform validation summaries accompany the release. Builds contain **no disc images, BIOS, extracted assets, generated game programs, artwork packs or saves**. No BIOS is required by this runtime. Complete campaigns and hardware-faithful rendering/audio have not been fully validated.
 
@@ -71,7 +71,7 @@ Platform details: [Windows setup](docs/DESKTOP.md), [Linux/Apple Silicon setup](
 
 ## Optional local AI artwork
 
-The separate Windows builder uses your own Vulkan GPU to generate **Animated / Illustrated / General** artwork from registered discs. Extraction, inference and packaging run locally, with resumable work, cached GPU results and indexed packs. First-run setup downloads verified upstream tools; subsequent processing needs no Codex session, API key or subscription. Full processing can take hours and tens of GB.
+The separate Windows builder uses your own Vulkan GPU to generate **Animated / Illustrated / General** artwork from original or translated Scenario 1–3 discs without requiring a native disc profile. Extraction, inference and packaging run locally, with resumable work, cached GPU results and indexed packs. First-run setup downloads verified upstream tools; subsequent processing needs no Codex session, API key or subscription. Full processing can take hours and tens of GB.
 
 World textures, CHR/CHP character frames and supported close-up battle-model textures are included where decoded and matched. Menus/HUD retain original artwork. Unsupported formats, background-plane replacements, seams and complete character/animation/campaign coverage remain unfinished. One Scenario 3 battle-model format remains unsupported. These are precomputed artwork replacements, not DLSS or per-frame AI inference.
 

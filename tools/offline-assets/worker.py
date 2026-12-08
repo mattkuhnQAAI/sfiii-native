@@ -165,7 +165,7 @@ class Job:
         sys.path.insert(0,str(self.app/'vendor'))
         from saturnrecomp.disc import Disc, manifest
         from disc_input import resolve_disc
-        from disc_profile import identify, content_id
+        from disc_profile import registered_profiles, content_id
         extractor=self.app/'extractor'/'ExtractAssets.exe'
         decoder=sha(self.app/'extractor'/'ExtractAssets.dll')+sha(self.app/'extractor'/'SF3Lib.dll')
         catalogs={};reports=[]
@@ -178,12 +178,23 @@ class Job:
                     lambda phase,text:self.update(phase,text))
             disc=Disc(str(cue))
             try:
-                contents=manifest(disc);profile_path,profile=identify(disc,contents,self.app/'profiles')
-                if int(profile['scenario'])!=number:raise ValueError('Selected disc belongs to a different scenario')
-                revision=content_id(contents);folder=self.out/'discs'/revision[:20];folder.mkdir(parents=True,exist_ok=True)
-                if (folder/'identity.json').exists() and json.loads((folder/'identity.json').read_text())['content_sha256']!=revision:
-                    raise ValueError('Disc cache identity collision; choose a fresh output folder')
-                atomic_json(folder/'identity.json',dict(profile=profile_path.name,scenario=number,
+                contents = manifest(disc)
+                revision = content_id(contents)
+                profile_name = 'artwork-' + revision
+                for path, profile in registered_profiles(self.app / 'profiles'):
+                    if profile.get('content_sha256') == revision:
+                        if profile['scenario'] != number:
+                            raise ValueError('Selected disc belongs to a different scenario')
+                        profile_name = path.name
+                        break
+                folder = self.out / 'discs' / revision[:20]
+                folder.mkdir(parents=True, exist_ok=True)
+                identity_path = folder / 'identity.json'
+                if identity_path.exists():
+                    previous = json.loads(identity_path.read_text())
+                    if previous['content_sha256'] != revision or previous['scenario'] != number:
+                        raise ValueError('Disc cache belongs to another revision or scenario; check the scenario or choose a fresh output folder')
+                atomic_json(folder/'identity.json',dict(profile=profile_name,scenario=number,
                     source=str(source['disc']),cue=str(cue),content_sha256=revision,manifest=contents))
                 records=[r for r in disc.iso.walk() if not r.is_dir and not disc.is_cdda(r)]
                 records.sort(key=lambda r:(0 if r.path.upper().endswith('.MPD') else 1,r.path))
@@ -219,11 +230,11 @@ class Job:
                         asset=catalog.setdefault(image['id'],dict(image,refs=[]))
                         asset['refs'].append(dict(file=record.path,category=image['category'],location=image['location'],
                             tileable=image.get('tileable',False)))
-                result=dict(scenario=number,profile=profile_path.name,revision=revision,files=files,
+                result=dict(scenario=number,profile=profile_name,revision=revision,files=files,
                     unique_images=len(catalog),counts=dict(Counter(x['status'] for x in files)))
                 atomic_json(folder/'extraction-report.json',result)
                 atomic_json(folder/'catalog.json',list(catalog.values()))
-                catalogs[revision]=dict(scenario=number,assets=catalog,profile=profile_path.name)
+                catalogs[revision]=dict(scenario=number,assets=catalog,profile=profile_name)
                 reports.append(result)
             finally:
                 for handle in disc._fh.values():handle.close()

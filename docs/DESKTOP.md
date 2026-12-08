@@ -54,6 +54,8 @@ Keep both the application and game-data folders. The original disc dump remains 
 
 ## Optional graphics builder
 
+The v0.9.3 builder accepts original and translated Scenario 1–3 CUE or CHD images. Choose the scenario that matches each disc. It hashes the contents so revisions have separate pack folders, and reports files the decoder cannot read. Playing a scenario in the native launcher also requires a profile for its executable modules.
+
 The [**SFIII-Offline-Graphics-Builder-0.8.0-Windows-x64.zip**](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.8.0/SFIII-Offline-Graphics-Builder-0.8.0-Windows-x64.zip) is a separate optional Windows experiment. It generates artwork from your own supported Scenario 1–3 CUE/CHD files. No commercial disc, BIOS, extracted game artwork, generated artwork packs or saves are included in either download.
 
 1. Extract the **whole builder ZIP** to a writable folder outside the application, source repositories and game-data folders. Open **Start Offline Graphics Builder.cmd**.

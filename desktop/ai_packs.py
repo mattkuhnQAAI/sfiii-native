@@ -59,7 +59,7 @@ def disc_profile(game_dir, profiles_root):
 def matches_profile(value, profile):
     # The disc inventory records the pinned profile filename; prepared games
     # record the profile's id. Both refer to this same authoritative document.
-    return value in (profile['id'], profile['profile_file'])
+    return value in (profile['id'], profile['profile_file'], 'artwork-' + profile['content_sha256'])
 
 
 def check_pack(path, profile, model, expected_count=None, expected_hash=None):

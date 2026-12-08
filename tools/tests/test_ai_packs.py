@@ -137,6 +137,14 @@ class ArtworkSelectionTests(unittest.TestCase):
         self.assertEqual(record['profile'], self.profile['id'])
         self.assertEqual(len(packs.validate_selection(self.game, self.profiles)), 3)
 
+    def test_artwork_created_before_native_registration_attaches_by_content(self):
+        for row in self.rows:
+            row['profile'] = 'artwork-' + self.profile['content_sha256']
+            self.write(Path(row['path']) / 'manifest.json', row)
+        self.write(self.report, self.rows)
+        self.install()
+        self.assertEqual(len(packs.validate_selection(self.game, self.profiles)), 3)
+
     def test_missing_or_corrupt_index_retains_native_directory_fallback(self):
         (Path(self.rows[0]['path']) / 'materials.sf3idx').unlink()
         (Path(self.rows[1]['path']) / 'materials.sf3idx').write_bytes(b'corrupt synthetic index')
