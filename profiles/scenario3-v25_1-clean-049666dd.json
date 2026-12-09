@@ -5,6 +5,9 @@
   "product": "SF3TRANS",
   "version": "V25.1",
   "content_sha256": "049666ddd2e6cc4d2a67782f09ba690baae8dc4656935e77da31676466501684",
+  "boot_header_sha1": "925fdf79c8cb66023fabff707013753f0c830700",
+  "program_candidates_sha256": "d76ca080d8cfb7cf4098aa4f2d0d25de9d78dc92ddb651e3cbdc5d4a70cf2908",
+  "data_track_sha256": "460dc27a75a34909765ee50546fd1d43ac6e983e9bbd853494ce9a53159e8241",
   "scene_base": "0605E000",
   "effect_base": null,
   "module_containers": [

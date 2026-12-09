@@ -1,0 +1,448 @@
+{
+  "id": "scenario3-japan-v1_001",
+  "title": "Scenario 3 (original Japanese GS-9203 V1.001, experimental)",
+  "scenario": 3,
+  "product": "GS-9203",
+  "version": "V1.001",
+  "content_sha256": "e9ea5d7738e4aa4c60effe1a492e2756f63a3ede822886e50c3c813326e5293e",
+  "boot_header_sha1": "04ac115d42f5c0f5dd0e4e1bb199de9d5164b89a",
+  "program_candidates_sha256": "ee02d4924432d01b8cdf488932d100de83144ef56df60caa469aaf63641ac963",
+  "data_track_sha256": "9bc825a7f19e97390821edbfd1f91d3da2f0ea59b725a4d7b2dc1c2452bf5705",
+  "scene_base": "0605E000",
+  "effect_base": null,
+  "module_containers": [
+    {
+      "file": "EFFECT.BIN",
+      "prefix": "EFFECT_",
+      "base": "06048D00",
+      "chunk_bytes": "8000",
+      "count": 69,
+      "entry_offsets": [
+        0,
+        12,
+        24
+      ],
+      "evidence": "Verified v25.1 X014 loader 060896BC gets an effect index from 06098F28, multiplies it by 0x8000, and calls BOOT 060124DC with file ID 0xBF (EFFECT.BIN), destination 06048D00, source byte offset index*0x8000 and length 0x8000. The update path calls 06048D00 at 0608B114. Disc container is exactly 69 chunks; all three header veneers in each chunk point inside the loaded chunk. Static loader mapping; individual effects still require gameplay validation."
+    }
+  ],
+  "model_bases": {
+    "X011": "06068000",
+    "X012": "06070000",
+    "X013": "06080000",
+    "X014": "06088000",
+    "X016": "06088000",
+    "X017": "06088000",
+    "X018": "06088000",
+    "X023": "06078000",
+    "X026": "06078000",
+    "X027": "06078000",
+    "X032": "06088000",
+    "X033": "06078000",
+    "X035": "06088000",
+    "X044": "06078000",
+    "X002": "0602A000",
+    "X005": "0603C900",
+    "X031": "0604C800",
+    "X024": "0028C000",
+    "X021": "06068000"
+  },
+  "modules": [
+    {
+      "name": "X025",
+      "file": "X025.BIN",
+      "base": "06078000",
+      "seeds": [
+        "06078000"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X048",
+      "file": "X048.BIN",
+      "base": "06048D00",
+      "seeds": [
+        "06048D00"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X049",
+      "file": "X049.BIN",
+      "base": "06048D00",
+      "seeds": [
+        "06048D00"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X046",
+      "file": "X046.BIN",
+      "base": "06040000",
+      "seeds": [
+        "06040000"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "BOOT",
+      "file": "1ST.BIN",
+      "base": "06004000",
+      "seeds": [
+        "06004000",
+        "06009906",
+        "06009A64",
+        "06009ADC",
+        "06009BCC",
+        "06009CC8",
+        "06009CF8",
+        "0600A234",
+        "0600A274",
+        "0600A294",
+        "0600A6F0",
+        "0600C7D4",
+        "0600C8FC",
+        "0600C90C",
+        "0600C91C",
+        "0600CB1C",
+        "0600CC60",
+        "0600CD5C",
+        "0600CF84",
+        "0600D04C",
+        "0600D108",
+        "0600D114",
+        "0600D1A8",
+        "0600D1C8",
+        "0600D1E8",
+        "0600E160",
+        "0600E6F2",
+        "0601032C",
+        "06010370",
+        "06012FF8",
+        "06014354",
+        "060146F4",
+        "0601568A",
+        "060170F0",
+        "06017104",
+        "06020C6C"
+      ],
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes.",
+      "stack_return_calls": [
+        "06005548",
+        "06005610",
+        "0600570C"
+      ],
+      "stack_return_evidence": "Three drawing-command wrappers save the caller PR immediately before calling the shared queue guard. Its full-queue branch deliberately pops that saved PR and returns past the wrapper; accept only the exact one-word stack pop to the saved caller address. Other unexpected returns remain checked. The three equivalent helper bodies and all direct callers were verified in each registered revision."
+    },
+    {
+      "name": "X003",
+      "file": "X003.BIN",
+      "base": "06036800",
+      "seeds": [
+        "06036974"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X001",
+      "file": "X001.BIN",
+      "base": "060F6000",
+      "seeds": [
+        "060F6000"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X032",
+      "file": "X032.BIN",
+      "base": "06088000",
+      "seeds": [
+        "06088084"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes.",
+      "bytes": "8200"
+    },
+    {
+      "name": "X006",
+      "file": "X006.BIN",
+      "base": "06043D00",
+      "seeds": [
+        "06043D00",
+        "06044550"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X008",
+      "file": "X008.BIN",
+      "base": "06054500",
+      "seeds": [
+        "06054500"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X009",
+      "file": "X009.BIN",
+      "base": "06037000",
+      "seeds": [
+        "06037000"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X013",
+      "file": "X013.BIN",
+      "base": "06080000",
+      "seeds": [
+        "06080000",
+        "0608000C",
+        "06080018",
+        "06080024",
+        "06080030",
+        "0608003C",
+        "06080048",
+        "06080054",
+        "06080060",
+        "0608006C",
+        "06080078",
+        "06080084"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X017",
+      "file": "X017.BIN",
+      "base": "06088000",
+      "seeds": [
+        "06088000",
+        "0608800C",
+        "06088018",
+        "06088024",
+        "06088030",
+        "0608803C",
+        "06088048",
+        "06088054"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X021",
+      "file": "X021.BIN",
+      "base": "06068000",
+      "seeds": [
+        "06068060",
+        "0606806C",
+        "06068078",
+        "06068084",
+        "06068090",
+        "0606809C",
+        "060680A8",
+        "060680B4",
+        "060680C0",
+        "060680CC",
+        "060680D8"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X022",
+      "file": "X022.BIN",
+      "base": "06070000",
+      "seeds": [
+        "06070000",
+        "0607000C",
+        "06070018",
+        "06070024",
+        "06070030",
+        "0607003C",
+        "06070048",
+        "06070054",
+        "06070060",
+        "0607006C",
+        "06070078",
+        "06070084",
+        "06070090",
+        "0607009C",
+        "060700A8",
+        "060700B4",
+        "060700C0",
+        "060700CC",
+        "060700D8",
+        "060700E4",
+        "060700F0",
+        "060700FC",
+        "06070108",
+        "06070114",
+        "06070120",
+        "0607012C",
+        "06070138",
+        "06070144",
+        "06070150",
+        "0607015C",
+        "06070168",
+        "06070174",
+        "06070180",
+        "0607018C",
+        "06070198",
+        "060701A4",
+        "060701B0",
+        "060701BC",
+        "060701C8",
+        "060701D4",
+        "060701E0",
+        "060701EC",
+        "060701F8",
+        "06070204",
+        "06070210",
+        "0607021C",
+        "06070228",
+        "06070234",
+        "06070240",
+        "0607024C",
+        "06070258",
+        "06070264",
+        "06070270",
+        "0607027C",
+        "06070288",
+        "06070294",
+        "060702A0",
+        "060702AC",
+        "060702B8",
+        "060702C4",
+        "060702D0",
+        "060702DC",
+        "060702E8",
+        "060702F4",
+        "06070300",
+        "0607030C",
+        "06070318",
+        "06070324",
+        "06070330",
+        "0607033C",
+        "06070348",
+        "06070354",
+        "06070360",
+        "0607036C",
+        "06070378",
+        "06070384",
+        "06070390",
+        "0607039C",
+        "060703A8",
+        "060703B4",
+        "060703C0",
+        "060703CC",
+        "060703D8",
+        "060703E4",
+        "060703F0",
+        "060703FC",
+        "06070408",
+        "06070414",
+        "06070420",
+        "0607042C",
+        "06070438",
+        "06070444",
+        "06070450",
+        "0607045C",
+        "06070468",
+        "06070474",
+        "06070480",
+        "0607048C",
+        "06070498",
+        "060704A4",
+        "060704B0",
+        "060704BC",
+        "060704C8",
+        "060704D4",
+        "060704E0",
+        "060704EC",
+        "060704F8"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X033",
+      "file": "X033.BIN",
+      "base": "06078000",
+      "seeds": [
+        "06078000",
+        "0607800C",
+        "06078018",
+        "06078024",
+        "06078030",
+        "0607803C",
+        "06078048"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X039",
+      "file": "X039.BIN",
+      "base": "060C0100",
+      "seeds": [
+        "060C0100",
+        "060C010C",
+        "060C0118",
+        "060C0124"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X007",
+      "file": "X007.BIN",
+      "base": "06054500",
+      "seeds": [
+        "06054500"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X019",
+      "file": "X019.BIN",
+      "base": "060A0000",
+      "seeds": [
+        "060A000C"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X015",
+      "file": "X015.BIN",
+      "base": "0609D800",
+      "seeds": [
+        "0609D848"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    },
+    {
+      "name": "X045",
+      "file": "X045.BIN",
+      "base": "060A0000",
+      "seeds": [
+        "060A0000"
+      ],
+      "overlay": true,
+      "evidence": "Candidate load address and entry seeds from the Scenario 3 mapping. Gameplay coverage is limited to tested Japanese routes."
+    }
+  ],
+  "support": "experimental; native boot and gameplay validation required",
+  "boot_check_vblanks": 3000
+}

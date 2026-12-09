@@ -4,6 +4,12 @@ Only reusable source, scripts, synthetic tests, pinned dependency identifiers an
 
 Before pushing, run `python tools/check-source-package.py --tracked` and inspect `git diff --cached --stat`. This checks the selected publication files for binary data, game/build outputs, machine-specific paths and common credential patterns. It is an additional guard, not proof that arbitrary future files are appropriate to publish. Never force-add game files around the ignore rules.
 
+Disc preparation first checks the exact content ID. Profiles can also include a `data_track_sha256` fingerprint of the boot header and every filesystem file. This allows a single reviewed profile to cover copies that differ in CD audio. A fallback must match exactly one profile. For a region, translation, or add-on that changes the boot header or filesystem data, use the launcher's `unregistered-disc.json` report to review the new revision. Prepared builds and artwork matching retain the full disc identity.
+
+For an unknown disc, put a local Redump Sega Saturn XML DAT named `redump-saturn.dat` in the selected game-data folder, or pass `--redump-dat PATH` to `tools/probe.py`. The report compares the raw first data track with DAT sizes and SHA-1 hashes. A match identifies the data track only. Audio and native boot compatibility require separate checks.
+
+Use **Test disc compatibility** in the Windows launcher, or run the Windows package worker with `--compatibility-test`, `--cue`, `--scenario`, and a new external `--work` folder. It can try an unregistered image when the boot header and program candidates match one reviewed profile. It audits, compiles, and boots with temporary save files, then writes `compatibility-result.json` on success. The launcher puts the report in a fresh folder under `compatibility-tests`. Images with different program files still need a reviewed mapping.
+
 ## Synthetic tests
 
 After dependency setup, from PowerShell:

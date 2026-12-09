@@ -53,7 +53,11 @@ def disc_profile(game_dir, profiles_root):
     matches = [record for record in records if record.get('id') == identifier]
     if len(matches) != 1 or not re.fullmatch(r'[0-9a-f]{64}', matches[0].get('content_sha256', '')):
         raise ValueError('The prepared game has no registered artwork disc profile.')
-    return game_dir, matches[0]
+    profile = matches[0]
+    revision = game.get('disc_content_sha256', profile['content_sha256'])
+    if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{64}', revision):
+        raise ValueError('Prepared game has invalid disc identity metadata.')
+    return game_dir, dict(profile, content_sha256=revision)
 
 
 def matches_profile(value, profile):

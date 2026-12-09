@@ -78,4 +78,74 @@ class DiscInputTests(unittest.TestCase):
                 changed={**manifests[1],key:'different contents'}
                 with self.assertRaisesRegex(ValueError,'Unsupported disc contents'):identify(disc,changed,root)
 
+    def test_reviewed_data_track_accepts_audio_variant_only(self):
+        from disc_profile import data_track_id
+        from types import SimpleNamespace
+        original = {'ip_sha1': 'boot', 'files': {'/1ST.BIN': {'sha1': 'code'}}, 'audio': {}}
+        variant = dict(original, audio={'02': {'sha1': 'different'}})
+        disc = SimpleNamespace(ip=SimpleNamespace(product='GS-9203', version='V1.001'))
+        profile = dict(id='original', scenario=3, content_sha256=content_id(original),
+                       data_track_sha256=data_track_id(original))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            profiles = root/'profiles'
+            profiles.mkdir()
+            (profiles/'original.json').write_text(json.dumps(profile))
+            self.assertEqual(identify(disc, variant, profiles)[1], profile)
+            (root/'manifest.json').write_text(json.dumps(variant))
+            self.assertEqual(verify_inventory(root, profile), variant)
+            for changed in (dict(variant, ip_sha1='other'), dict(variant, files={})):
+                with self.assertRaisesRegex(ValueError, 'Unsupported disc contents'):
+                    identify(disc, changed, profiles)
+            (profiles/'other.json').write_text(json.dumps(dict(profile, id='other')))
+            with self.assertRaisesRegex(ValueError, 'Unsupported disc contents'):
+                identify(disc, variant, profiles)
+
+    def test_unregistered_report_distinguishes_program_changes_from_other_files(self):
+        from disc_profile import compatibility_profile, program_candidates_id, unregistered_report
+        from types import SimpleNamespace
+        original = dict(ip_sha1='boot', product='SF3TRANS', version='V25.1',
+                        files={'/1ST.BIN': {'sha1': 'code'}, '/MAP.MPD': {'sha1': 'map'}})
+        disc = SimpleNamespace(ip=SimpleNamespace(describe=lambda: 'invented header'))
+        profile = dict(id='reference', scenario=3, product='SF3TRANS', version='V25.1',
+                       boot_header_sha1='boot', program_candidates_sha256=program_candidates_id(original))
+        with tempfile.TemporaryDirectory() as directory:
+            profiles = Path(directory)
+            (profiles/'reference.json').write_text(json.dumps(profile))
+            for filename, expected in (('/MAP.MPD', True), ('/1ST.BIN', False)):
+                changed = dict(original, files={**original['files'], filename: {'sha1': 'changed'}})
+                result = unregistered_report(disc, changed, profiles)
+                self.assertTrue(result['profile_comparisons'][0]['boot_header_matches'])
+                self.assertEqual(result['profile_comparisons'][0]['program_candidates_match'], expected)
+                self.assertIn('unregistered', result['status'])
+                if expected:
+                    _, candidate = compatibility_profile(changed, profiles)
+                    self.assertEqual(candidate['content_sha256'], content_id(changed))
+                else:
+                    with self.assertRaisesRegex(ValueError, 'matching boot and program files'):
+                        compatibility_profile(changed, profiles)
+
+    def test_redump_matches_data_track_at_cue_offset(self):
+        import hashlib
+        from disc_profile import redump_data_track
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payload = bytes(2352)
+            image = root/'data.bin'
+            image.write_bytes(b'prefix' + payload + b'audio')
+            track = SimpleNamespace(mode='MODE1/2352', frames=1, sector_size=2352,
+                                    path=image, file_offset=6)
+            disc = SimpleNamespace(data=track)
+            checksum = hashlib.sha1(payload).hexdigest()
+            dat = root/'redump-saturn.dat'
+            dat.write_text(f'<datafile><game name="Shining Force III (Japan)">'
+                           f'<rom name="Game (Track 1).bin" size="2352" sha1="{checksum}"/>'
+                           f'</game><game name="Shining Force III (Other)">'
+                           f'<rom name="Game (Track 2).bin" size="2352" sha1="{checksum}"/>'
+                           '</game></datafile>')
+            self.assertEqual(redump_data_track(disc, dat)['editions'], ['Shining Force III (Japan)'])
+            track.mode = 'MODE1/2048'
+            self.assertEqual(redump_data_track(disc, dat)['status'], 'raw MODE1/2352 data track required')
+
 if __name__=='__main__':unittest.main()

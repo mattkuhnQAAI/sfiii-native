@@ -2,7 +2,7 @@
 
 ## v0.9.1
 
-Download [**SFIII-Native-0.9.1-win64.zip**](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.1/SFIII-Native-0.9.1-win64.zip), extract the complete ZIP to a new application folder and open **SFIII Native.exe**. Players do not install a compiler or enter build commands. Choose your supported disc and separate scenario data folder, then **Prepare game** and **Play**. If updating, prepare against your existing scenario data folder to retain ordinary saves; keep the old application and build for their build-specific quick states.
+Download [**SFIII-Native-0.9.3-win64.zip**](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.3/SFIII-Native-0.9.3-win64.zip), extract the complete ZIP to a new application folder and open **SFIII Native.exe**. Players do not install a compiler or enter build commands. Choose your supported disc and separate scenario data folder, then **Prepare game** and **Play**. If updating, prepare against your existing scenario data folder to retain ordinary saves; keep the old application and build for their build-specific quick states.
 
 v0.9.1 improves loader and save reliability, caches overlay lookups, and adds experimental disc profiles. It includes **9×/2160-line rendering**, optional four-sample SSAA, five display filters including GPU Bicubic/Lanczos, vertex precision, and sharper supported backgrounds. It retains original-graphics 16:9, optional artwork, indexed pack loading, controller setup and save import/export. Rendering choices are **1× / 2× / 5× / 9×**. Use **AI graphics > Off** with 16:9 because optional artwork can misalign or pop in. See [release notes](release-v0.9.1.md) and [optional graphics setup](#optional-graphics-builder).
 
@@ -52,9 +52,15 @@ Windows 10 (1903 or newer)/11 x64 with .NET Framework 4.8 and a suitable Vulkan/
 
 Keep both the application and game-data folders. The original disc dump remains necessary while playing. Saves live in the separate game-data folder, not inside the downloadable package. Reopening the app remembers the selected paths. Changing a disc's location requires preparing its new path again. Updates retain the old build and saves. Native states and replay checkpoints are tied to their exact executable/disc identity: create a new quick state after an update. Older slots stay intact for their original build. Loading a native state restores its captured internal/cartridge memory; exact pre-load backups remain in that session folder.
 
+If an image fails identification, **Test disc compatibility** checks the selected disc in a fresh folder under `compatibility-tests`. It can compile and test startup when the boot header and program files match a reviewed profile. A passed startup is recorded in `compatibility-result.json`. For discs that still need a mapping, share the `unregistered-disc.json` report.
+
+You can supply your own front covers as `artwork/scenario-1.png` through `artwork/scenario-4.png` beside the Windows launcher. Slot 4 is the reserved Premium Disc card.
+
+The Windows Save Manager has separate **Import BIN / YSBAK…** and **Export saves as BIN…** buttons. Select **Cartridge memory** or **Internal memory** before the operation. Use F5/F9 in the game for native quick states.
+
 ## Optional graphics builder
 
-The v0.9.3 builder accepts original and translated Scenario 1–3 CUE or CHD images. Choose the scenario that matches each disc. It hashes the contents so revisions have separate pack folders, and reports files the decoder cannot read. Playing a scenario in the native launcher also requires a profile for its executable modules.
+The standalone v0.9.3 builder accepts original and translated Scenario 1–3 CUE or CHD images. Choose the scenario that matches each disc. It hashes the contents so revisions have separate pack folders, and reports files the decoder cannot read. Playing a scenario in the native launcher also requires a profile for its executable modules.
 
 The [**SFIII-Offline-Graphics-Builder-0.8.0-Windows-x64.zip**](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.8.0/SFIII-Offline-Graphics-Builder-0.8.0-Windows-x64.zip) is a separate optional Windows experiment. It generates artwork from your own supported Scenario 1–3 CUE/CHD files. No commercial disc, BIOS, extracted game artwork, generated artwork packs or saves are included in either download.
 

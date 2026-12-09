@@ -78,18 +78,24 @@ def checked_disc(cue, app=APP):
     identify(disc,manifest(disc),app/'profiles')
     return cue
 
-def disc_revision(cue, report_dir=None):
+def disc_revision(cue, report_dir=None, *, compatibility_test=False, redump_dat=None):
+    from disc_profile import compatibility_profile, content_id, unregistered_report
+    sys.path.insert(0, str(APP / '.local/saturn-recomp/src'))
     from saturnrecomp.disc import Disc, manifest
     disc = Disc(str(cue))
     contents = manifest(disc)
     try:
-        return identify(disc,contents)[1]
+        return dict(identify(disc, contents)[1], disc_content_sha256=content_id(contents))
     except ValueError as error:
         if report_dir is None:raise
-        from disc_profile import content_id
         report = Path(report_dir)/'unregistered-disc.json'
-        atomic_json(report,dict(content_sha256=content_id(contents),disc_header=disc.ip.describe(),
-                               manifest=contents,status='unregistered; native compatibility not established'))
+        dat = redump_dat or report.with_name('redump-saturn.dat')
+        atomic_json(report, unregistered_report(disc, contents, redump_dat=dat if dat.is_file() else None))
+        if compatibility_test:
+            try:
+                return dict(compatibility_profile(contents)[1], disc_content_sha256=content_id(contents))
+            except ValueError as incompatibility:
+                raise ValueError(str(incompatibility)+' Local identification report: '+str(report)) from incompatibility
         raise ValueError(str(error)+' Local identification report: '+str(report)) from error
 
 @contextlib.contextmanager
@@ -120,40 +126,55 @@ def ensure_game_stopped(work):
     if result.returncode:raise RuntimeError('Could not check for a running game. Close the game and retry.')
     if result.stdout.strip():raise ValueError('Close the game before preparing this data folder.')
 
-def prepare(cue, work, scenario=None):
+def prepare(cue, work, scenario=None, *, compatibility_test=False, redump_dat=None):
     manifest = json.loads((PAYLOAD/'package.json').read_text())
     build_id = manifest['build_id']
     work = external_work(work)
-    work.mkdir(parents=True,exist_ok=True)
+    work.mkdir(parents=True,exist_ok=not compatibility_test)
     ensure_game_stopped(work)
     with preparation_lock(work):
         status('identify','Checking your disc. Your files stay on this PC...')
         source = Path(cue).resolve(strict=True)
         with (work/'disc-input.log').open('w',encoding='utf-8') as disc_log:
             cue = resolve_disc(source,work,PAYLOAD/'chdman/chdman.exe',disc_log,status)
-        cue = checked_disc(cue)
-        profile = disc_revision(cue,work)
+        profile = (disc_revision(cue, work, compatibility_test=True, redump_dat=redump_dat)
+                   if compatibility_test else disc_revision(cue, work))
         if scenario is not None and profile['scenario'] != scenario:
             raise ValueError('The selected image belongs to Scenario '+str(profile['scenario'])+'. Choose that game in the launcher first.')
         if (work/'game.json').exists():
             previous = json.loads((work/'game.json').read_text())
-            old_profile = disc_revision(previous['cue'])
-            if old_profile['id'] != profile['id']:
+            previous_content = previous.get('disc_content_sha256')
+            if not previous_content:
+                previous_content = disc_revision(previous['cue'])['disc_content_sha256']
+            if previous_content != profile['disc_content_sha256']:
                 raise ValueError('This folder belongs to another game revision. Choose a separate game-data folder to keep its saves and checkpoints safe.')
         build_key = build_id+'-'+profile['id']
+        if compatibility_test:
+            build_key = 'compatibility'
+        elif profile['disc_content_sha256'] != profile['content_sha256']:
+            build_key += '-' + profile['disc_content_sha256']
         stage = work/'preparation'/build_key
         stage.mkdir(parents=True,exist_ok=True)
         build = work/('build-desktop-'+build_key)
         python = PAYLOAD/'python/python.exe'
         cmake = PAYLOAD/'cmake/bin/cmake.exe'
         compiler = PAYLOAD/'compiler/bin'
-        env = build_environment()
+        env = build_environment(PAYLOAD)
         with (stage/'setup.log').open('w',encoding='utf-8') as log:
             status('inventory','Reading your disc and preparing local game files...')
-            run([python,APP/'tools/probe.py','--cue',cue,'--framework',APP/'.local/saturn-recomp','--out',stage],env,log,'inventory')
+            probe = [python,APP/'tools/probe.py','--cue',cue,'--framework',APP/'.local/saturn-recomp','--out',stage]
+            if compatibility_test:
+                probe.append('--compatibility-test')
+                if redump_dat is not None:
+                    probe.extend(['--redump-dat', redump_dat])
+            run(probe, env, log, 'inventory')
             status('audit','Preparing game programs...')
             revision = json.loads((stage/'revision.json').read_text())
-            run([python,APP/'tools/audit-modules.py','--work',stage,'--profile',APP/'profiles'/revision['profile'],'--out',stage/'module-audit'],env,log,'audit')
+            if revision['disc_content_sha256'] != profile['disc_content_sha256']:
+                raise ValueError('Disc contents changed during preparation. Retry with the complete image.')
+            profile_path = (stage/'compatibility-profile.json' if compatibility_test and revision['compatibility_candidate']
+                            else APP/'profiles'/revision['profile'])
+            run([python,APP/'tools/audit-modules.py','--work',stage,'--profile',profile_path,'--out',stage/'module-audit'],env,log,'audit')
             status('generate','Preparing native game code. This can take a few minutes...')
             generated = stage/'recomp-bulk'
             run([python,APP/'tools/generate.py','--framework','saturn-recomp','--work',stage,'--profile',stage/'module-audit/candidate-profile.json','--out',generated],env,log,'generate',cwd=APP)
@@ -172,8 +193,21 @@ def prepare(cue, work, scenario=None):
             shutil.copyfile(PAYLOAD/'sdl/x86_64-w64-mingw32/bin/SDL3.dll',build/'SDL3.dll')
             status('check','Checking the prepared game...')
             smoke = stage/'boot-check';smoke.mkdir(exist_ok=True)
+            frames = profile.get('boot_check_vblanks',120)
             run([build/'saturn.exe','--headless','--cue',cue,'--save',smoke/'backup.bin','--settings','-',
-                 '--vblanks',str(profile.get('boot_check_vblanks',120)),'--out',smoke,'--log',smoke/'run.log'],env,log,'boot-check')
+                 '--vblanks',str(frames),'--out',smoke,'--log',smoke/'run.log'],env,log,'boot-check')
+            if compatibility_test:
+                boot_log = (smoke/'run.log').read_text(encoding='utf-8', errors='replace')
+                if f'stopped (VBlank limit) after {frames} VBlanks' not in boot_log:
+                    raise RuntimeError('Startup did not reach the requested test frame. See the local boot log.')
+                atomic_json(work/'compatibility-result.json', dict(
+                    disc_content_sha256=profile['disc_content_sha256'], mapping_profile=profile['id'],
+                    scenario=profile['scenario'], boot_frames=frames,
+                    experimental_mapping=revision['compatibility_candidate'],
+                    static_findings=json.loads((stage/'emission.json').read_text())['static_findings'],
+                    gameplay_validated=False))
+                status('compatibility-complete', 'Isolated boot test passed. Gameplay validation is still pending.')
+                return
             # Never copy test backups into live progress. Activate only after a successful build/check.
             status('install','Finishing setup...')
             for name in ['controller_setup.exe']:
@@ -187,7 +221,7 @@ def prepare(cue, work, scenario=None):
             shutil.copyfile(db/'LICENSE',work/'CONTROLLER-DATABASE-LICENSE.txt')
             old = (work/'native-build.txt').read_text().strip() if (work/'native-build.txt').exists() else None
             atomic_json(stage/'activation.json',dict(previous_build=old,new_build=build.name,live_backups_replaced=False))
-            atomic_json(work/'game.json',dict(cue=str(cue),source=str(source),profile_id=profile['id']))
+            atomic_json(work/'game.json',dict(cue=str(cue),source=str(source),profile_id=profile['id'], disc_content_sha256=profile['disc_content_sha256']))
             (work/'save-import-python.txt').write_text(str(python),encoding='utf-8')
             shutil.copyfile(APP/'desktop/ai_packs.py',work/'ai-packs-helper.py')
             (work/'ai-profiles').mkdir(exist_ok=True)
@@ -201,8 +235,10 @@ def main():
     p = argparse.ArgumentParser(__doc__)
     p.add_argument('--cue',type=Path,required=True);p.add_argument('--work',type=Path,required=True)
     p.add_argument('--scenario',type=int,choices=[1,2,3])
+    p.add_argument('--compatibility-test', action='store_true', help='Compile and boot in a new test folder without activating the game')
+    p.add_argument('--redump-dat', type=Path, help='Local Saturn XML DAT for the compatibility test')
     a = p.parse_args()
-    try:prepare(a.cue,a.work,a.scenario);return 0
+    try:prepare(a.cue,a.work,a.scenario,compatibility_test=a.compatibility_test,redump_dat=a.redump_dat);return 0
     except Exception as error:
         status('error',str(error));return 1
 

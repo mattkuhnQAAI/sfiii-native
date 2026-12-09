@@ -74,18 +74,19 @@ def prepare(source, work, scenario):
         common.status('identify', 'Checking your disc locally...')
         with (work/'disc-input.log').open('w', encoding='utf-8') as log:
             cue = common.resolve_disc(source, work, PAYLOAD/'chdman/chdman', log, common.status)
-        common.checked_disc(cue)
         profile = common.disc_revision(cue,work)
         if profile['scenario'] != scenario:
             raise ValueError('The disc does not match the selected scenario.')
         if (work/'game.json').exists():
             previous = json.loads((work/'game.json').read_text())
-            previous_id=previous.get('profile_id')
-            if not previous_id:
-                previous_id=common.disc_revision(previous['cue'])['id']
-            if previous_id != profile['id']:
+            previous_content = previous.get('disc_content_sha256')
+            if not previous_content:
+                previous_content = common.disc_revision(previous['cue'])['disc_content_sha256']
+            if previous_content != profile['disc_content_sha256']:
                 raise ValueError('Use a separate data folder for each scenario and disc revision.')
         key = manifest['build_id']+'-'+profile['id']
+        if profile['disc_content_sha256'] != profile['content_sha256']:
+            key += '-' + profile['disc_content_sha256']
         stage, build = work/'preparation'/key, work/('build-desktop-'+key)
         stage.mkdir(parents=True, exist_ok=True)
         python, cmake = PAYLOAD/'python/bin/python3', PAYLOAD/'cmake/bin/cmake'
@@ -95,6 +96,8 @@ def prepare(source, work, scenario):
             common.run([python,APP/'tools/probe.py','--cue',cue,'--framework',APP/'.local/saturn-recomp','--out',stage],env,log,'inventory')
             common.status('audit', 'Mapping game programs...')
             revision = json.loads((stage/'revision.json').read_text())
+            if revision['disc_content_sha256'] != profile['disc_content_sha256']:
+                raise ValueError('Disc contents changed during preparation. Retry with the complete image.')
             common.run([python,APP/'tools/audit-modules.py','--work',stage,'--profile',APP/'profiles'/revision['profile'],'--out',stage/'module-audit'],env,log,'audit')
             generated = stage/'recomp-bulk'
             common.status('generate', 'Generating native code locally...')
@@ -114,7 +117,7 @@ def prepare(source, work, scenario):
             old = (work/'native-build.txt').read_text().strip() if (work/'native-build.txt').exists() else None
             common.atomic_json(stage/'activation.json',dict(previous_build=old,new_build=build.name,live_backups_replaced=False))
             shutil.copyfile(APP/'.local/controllerdb/gamecontrollerdb.txt',work/'gamecontrollerdb.txt')
-            common.atomic_json(work/'game.json',dict(cue=str(cue),source=str(source),profile_id=profile['id']))
+            common.atomic_json(work/'game.json',dict(cue=str(cue),source=str(source),profile_id=profile['id'], disc_content_sha256=profile['disc_content_sha256']))
             temporary = work/'native-build.txt.part'
             temporary.write_text(build.name)
             os.replace(temporary, work/'native-build.txt')

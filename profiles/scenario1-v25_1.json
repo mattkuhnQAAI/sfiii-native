@@ -358,6 +358,9 @@
   "scenario": 1,
   "scene_base": "0605F000",
   "content_sha256": "0dee501e8ae60d10a288530d9f9161ae224786f08bb841a87a28e10efdccb1b5",
+  "boot_header_sha1": "b0abbaa0121f59b146a0cb2996f8d09e8881cb83",
+  "program_candidates_sha256": "4083de0bcecb3e62ac734159c866ea86d15116d53ac43a469810b79cbdd64fe1",
+  "data_track_sha256": "575d8427b7120cfb080d74b3e81eb0882b2225a80f9ddbda599c29fa973f6337",
   "support": "Experimental; intro, original-save load and fresh-game opening routes completed without crashes. Frame differences from original USA were manually reviewed; complete campaign, battle and ending coverage unvalidated.",
   "inherited_entry_review": [
     {

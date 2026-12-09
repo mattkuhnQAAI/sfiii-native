@@ -9,7 +9,7 @@ ADDONS = {'scenario1-v25_1-addons': 'scenario1-v25_1',
           'scenario2-v25_1-addons-v1_003': 'scenario2-v25_1-v1_003',
           'scenario2-v25_1-addons-v2_000': 'scenario2-v25_1-v2_000',
           'scenario3-v25_1-addons-redump': 'scenario3-v25_1-redump'}
-DESCRIPTIVE = {'id', 'title', 'version', 'content_sha256', 'support'}
+DESCRIPTIVE = {'id', 'title', 'version', 'content_sha256', 'data_track_sha256', 'boot_header_sha1', 'program_candidates_sha256', 'support'}
 
 
 def load(name):
@@ -21,7 +21,6 @@ class AddonProfiles(unittest.TestCase):
         for addon, base in ADDONS.items():
             with self.subTest(addon=addon):
                 a, b = load(addon), load(base)
-                self.assertEqual(set(a), set(b))
                 self.assertEqual({k: v for k, v in a.items() if k not in DESCRIPTIVE},
                                  {k: v for k, v in b.items() if k not in DESCRIPTIVE})
                 self.assertNotEqual(a['content_sha256'], b['content_sha256'])

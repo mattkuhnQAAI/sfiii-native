@@ -2,7 +2,15 @@
 
 **Shining Force III Recomp (Shining Force 3 Recomp)** is an experimental native PC static recompilation of Sega Saturn's **Shining Force III**. It supports the original USA Scenario 1 and selected translated editions of Scenarios 1–3 through exact-content disc profiles. The application generates C++ from your own disc's SH-2 code and compiles it locally using bundled tools. The runtime supplies Saturn graphics, sound, storage and other hardware services. This is a static recompilation, rather than a byte-matching source decompilation.
 
-## Latest release improvements — v0.9.2
+## Latest release improvements — v0.9.3
+
+- **New Windows launcher.** Scenario cards, a fairy selection cursor, separate save folders, and a dedicated optional graphics row. The Premium Disc card is reserved for future support.
+- **Clearer Windows Save Manager.** Separate import and export buttons, direct cartridge/internal memory selection, and a shortcut to open the save folder.
+- **Disc compatibility tools.** Windows can compile and boot-test a disc in an isolated folder when its boot and program files match a reviewed mapping. The identification report supports a local Redump DAT. Reviewed profiles can cover images with matching game data and different CD audio fingerprints.
+- **Experimental original Japanese Scenario 3.** GS-9203 V1.001 is registered, with local opening-route evidence. Broader gameplay still needs validation.
+- **Updated downloads for Windows x64, Linux x86-64, and Apple Silicon.** The visual redesign and Save Manager window are Windows-specific.
+
+## Previous improvements — v0.9.2
 
 - **Clearer save locations.** Choose and open the folder containing each game's ordinary saves and quick states; changing the folder does not move progress.
 - **Widescreen rendering improvements.** The GPU renderer handles more indexed sprites at the edges and improves selected color-composition cases. Game-side object culling and some effects remain limited.
@@ -22,20 +30,20 @@ See the [v0.9.2 release notes](https://github.com/mattkuhnQAAI/sfiii-native/rele
 
 ## Downloads
 
-The latest release is [**v0.9.2**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.2). Extract the complete application archive. Players do not install a compiler, Python, Homebrew or Xcode, or enter compilation commands; **Prepare game** uses the bundled tools.
+The latest release is [**v0.9.3**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.3). Extract the complete application archive. Players do not install a compiler, Python, Homebrew or Xcode, or enter compilation commands; **Prepare game** uses the bundled tools.
 
 | Platform | Download | Validation scope |
 | --- | --- | --- |
-| Windows 10/11 x64 | [Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.2/SFIII-Native-0.9.2-win64.zip) | Local Scenario 3 intro, harbor and selected gameplay routes; broader campaign and some changed-frame comparisons remain unvalidated. |
-| Linux x86-64 | [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.2/SFIII-Native-0.9.2-linux-x86_64.tar.gz) | Hosted native build and synthetic validation; real-disc gameplay and physical-device behavior remain unvalidated. |
-| Apple Silicon macOS 13+ | [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.2/SFIII-Native-0.9.2-darwin-aarch64.tar.gz) | Hosted ARM64 build and synthetic validation; real-disc gameplay, physical controllers and hardware audio remain unvalidated. Ad-hoc signed, not Apple-notarized. |
+| Windows 10/11 x64 | [Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.3/SFIII-Native-0.9.3-win64.zip) | Launcher and save-manager smoke checks, plus original Japanese Scenario 3 opening routes. Full gameplay remains unvalidated. |
+| Linux x86-64 | [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.3/SFIII-Native-0.9.3-linux-x86_64.tar.gz) | Hosted native build and synthetic validation; real-disc gameplay and physical-device behavior remain unvalidated. |
+| Apple Silicon macOS 13+ | [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.3/SFIII-Native-0.9.3-darwin-aarch64.tar.gz) | Hosted ARM64 build and synthetic validation; real-disc gameplay, physical controllers and hardware audio remain unvalidated. Ad-hoc signed, not Apple-notarized. |
 | Optional Windows graphics builder | [Separate builder ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/builder-v0.9.3/SFIII-Offline-Graphics-Builder-0.9.3-Windows-x64.zip) | Builds experimental artwork locally from your own discs. In-game artwork checks are strongest in Scenario 2; AI widescreen remains unsupported. |
 
 Checksums and platform validation summaries accompany the release. Builds contain **no disc images, BIOS, extracted assets, generated game programs, artwork packs or saves**. No BIOS is required by this runtime. Complete campaigns and hardware-faithful rendering/audio have not been fully validated.
 
 ## Registered game editions
 
-v0.9.2 registers **14 exact-content profiles**, including eight experimental registrations. Disc identification was checked locally for the original six and the new Scenario 3 variant. The existing-edition route results below include v0.9.1 testing; only the new Scenario 3 variant was freshly prepared and replayed for v0.9.2. A filename or translation-version label alone does not establish compatibility.
+v0.9.3 registers **15 exact-content profiles**, including eight experimental registrations from v0.9.1 and v0.9.2 and one new experimental profile. Disc identification was checked locally for the original six and the new Scenario 3 variant. The existing-edition route results below include earlier releases. v0.9.3 adds local evidence for the original Japanese Scenario 3 edition. A filename or translation-version label alone does not establish compatibility.
 
 | Game and registered edition | Windows evidence |
 | --- | --- |
@@ -48,11 +56,12 @@ v0.9.2 registers **14 exact-content profiles**, including eight experimental reg
 | Scenario 3 — Translation Project v25.1, newly patched source variant | Experimental exact profile. Locally compiled and reached a recorded harbor transition; battle and intro comparisons against the earlier image have differences requiring further investigation. Other patch selections may have different identities. |
 | Scenario 2 — Translation Project v25.1 on V1.003 | Experimental exact profile from contributor PR #16. Contributor reports Linux audit/build/boot; this exact disc is unavailable in the maintainer suite. |
 | Scenario 2 — Translation Project v25.1 on V2.000 | Experimental exact profile from contributor PR #16, separate from the locally migrated image above. Local gameplay validation unavailable. |
+| Scenario 3 — original Japanese GS-9203 V1.001 | Experimental. Local compilation and opening-route checks passed. Full campaign and save transfers remain unvalidated. |
 | Scenario 3 — Translation Project v25.1, Redump base | Experimental exact profile from contributor PR #16, separate from the previously supplied image. Local gameplay validation unavailable. |
 | V25.1 + V25+ default add-ons — Scenario 1 USA, Scenario 2 V1.003/V2.000, Scenario 3 Redump | Four experimental exact profiles from contributor PR #19. Experimental; another add-on selection produces a different identity and remains unregistered. Maintainer disc/gameplay fixtures unavailable. |
 | Premium Disc / unregistered revisions | No profile. Deferred until separately identified and tested. |
 
-The launcher separates original USA Scenario 1, translated Scenario 1, translated Scenario 2 and translated Scenario 3, each with independent game-data paths. Unknown revisions produce a local `unregistered-disc.json` report without replacing progress or builds. Native compilation requires reviewed executable mappings for the exact image. Static compilation, emission, executed routes and hardware fidelity are separate claims.
+The launcher separates original USA Scenario 1, translated Scenario 1, translated Scenario 2 and translated Scenario 3, each with independent game-data paths. Unknown revisions produce a local `unregistered-disc.json` report without replacing progress or builds. Native compilation uses reviewed executable mappings. A Windows compatibility test can use a matching boot and program mapping in an isolated folder. Static compilation, emission, executed routes and hardware fidelity are separate claims.
 
 ## Playing and updating
 

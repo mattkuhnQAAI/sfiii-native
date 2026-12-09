@@ -5,7 +5,7 @@ import hashlib
 import json
 import pathlib
 import sys
-from disc_profile import identify, content_id
+from disc_profile import compatibility_profile, identify, content_id, unregistered_report
 
 def digest(path):
     with path.open('rb') as stream:
@@ -17,6 +17,8 @@ def main():
     p.add_argument('--framework', required=True, type=pathlib.Path)
     p.add_argument('--out', required=True, type=pathlib.Path)
     p.add_argument('--generate', action='store_true')
+    p.add_argument('--redump-dat', type=pathlib.Path, help='Local Saturn XML DAT for unknown-disc identification')
+    p.add_argument('--compatibility-test', action='store_true', help='Allow a matching program mapping for an isolated boot test')
     a = p.parse_args()
     sys.path.insert(0, str(a.framework.resolve() / 'src'))
     from saturnrecomp.disc import Disc, manifest
@@ -28,17 +30,24 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     disc = Disc(str(a.cue.resolve()))
     contents = manifest(disc)
+    candidate = False
     try:
         profile_path, profile = identify(disc, contents)
     except ValueError as error:
         report = out/'unregistered-disc.json'
-        report.write_text(json.dumps(dict(content_sha256=content_id(contents),
-            disc_header=disc.ip.describe(), manifest=contents,
-            status='unregistered; native compatibility not established'),indent=2),encoding='utf-8')
-        raise SystemExit(str(error)+'\nLocal identification report: '+str(report))
+        report.write_text(json.dumps(unregistered_report(disc, contents, redump_dat=a.redump_dat),
+                                     indent=2), encoding='utf-8')
+        if not a.compatibility_test:
+            raise SystemExit(str(error)+'\nLocal identification report: '+str(report))
+        try:
+            profile_path, profile = compatibility_profile(contents)
+        except ValueError as incompatibility:
+            raise SystemExit(str(incompatibility)+'\nLocal identification report: '+str(report))
+        candidate = True
+        (out / 'compatibility-profile.json').write_text(json.dumps(profile, indent=2), encoding='utf-8')
     (out / 'disc-info.txt').write_text(disc.ip.describe(), encoding='utf-8')
     (out / 'manifest.json').write_text(json.dumps(contents, indent=2), encoding='utf-8')
-    (out / 'revision.json').write_text(json.dumps(dict(profile=profile_path.name, title=profile['title'], scenario=profile['scenario']),indent=2),encoding='utf-8')
+    (out / 'revision.json').write_text(json.dumps(dict(profile=profile_path.name, title=profile['title'], scenario=profile['scenario'], disc_content_sha256=content_id(contents), compatibility_candidate=candidate),indent=2),encoding='utf-8')
     tracks = [a.cue] + [a.cue.parent / line.split('"')[1] for line in a.cue.read_text().splitlines() if line.strip().startswith('FILE "')]
     (out / 'hashes.json').write_text(json.dumps({f.name: {'size': f.stat().st_size, 'sha256': digest(f)} for f in tracks}, indent=2), encoding='utf-8')
     rows = []

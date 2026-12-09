@@ -39,7 +39,7 @@ class DesktopTests(unittest.TestCase):
                      'experimental-backup.bin.cartridge':b'invented-cartridge','desktop-ready.json':b'previous'}
             for name,data in initial.items():(work/name).write_bytes(data)
             (root/'fake.cue').touch()
-            with patch.object(worker,'PAYLOAD',payload),patch.object(worker,'PACKAGE',root/'app'),patch.object(worker,'ensure_game_stopped'),patch.object(worker,'checked_disc',return_value=root/'fake.cue'),patch.object(worker,'disc_revision',return_value={'id':'synthetic','scenario':1}),patch.object(worker,'run',side_effect=RuntimeError('Invented failure')),contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(worker,'PAYLOAD',payload),patch.object(worker,'PACKAGE',root/'app'),patch.object(worker,'ensure_game_stopped'),patch.object(worker,'disc_revision',return_value={'id':'synthetic','scenario':1,'disc_content_sha256':'same','content_sha256':'same'}),patch.object(worker,'run',side_effect=RuntimeError('Invented failure')),contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaises(RuntimeError):worker.prepare(root/'fake.cue',work)
             for name,data in initial.items():self.assertEqual((work/name).read_bytes(),data)
 
@@ -51,7 +51,7 @@ class DesktopTests(unittest.TestCase):
             for selected in (1,2,3):
                 for actual in (1,2,3):
                     if selected==actual:continue
-                    with self.subTest(selected=selected,actual=actual),patch.object(worker,'PAYLOAD',payload),patch.object(worker,'PACKAGE',root/'app'),patch.object(worker,'ensure_game_stopped'),patch.object(worker,'checked_disc'),patch.object(worker,'disc_revision',return_value={'scenario':actual}),contextlib.redirect_stdout(io.StringIO()):
+                    with self.subTest(selected=selected,actual=actual),patch.object(worker,'PAYLOAD',payload),patch.object(worker,'PACKAGE',root/'app'),patch.object(worker,'ensure_game_stopped'),patch.object(worker,'disc_revision',return_value={'scenario':actual}),contextlib.redirect_stdout(io.StringIO()):
                         with self.assertRaisesRegex(ValueError,'Scenario '+str(actual)):worker.prepare(root/'fake.cue',work,selected)
             self.assertEqual((work/'native-build.txt').read_text(),'build-preserved')
 
@@ -61,7 +61,7 @@ class DesktopTests(unittest.TestCase):
             (payload/'package.json').write_text(json.dumps({'build_id':'synthetic'}))
             (root/'fake.cue').touch();(work/'game.json').write_text(json.dumps({'cue':'old.cue'}))
             (work/'experimental-backup.bin').write_bytes(b'preserved')
-            with patch.object(worker,'PAYLOAD',payload),patch.object(worker,'PACKAGE',root/'app'),patch.object(worker,'ensure_game_stopped'),patch.object(worker,'checked_disc'),patch.object(worker,'disc_revision',side_effect=[{'scenario':2,'id':'new'},{'scenario':1,'id':'old'}]),contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(worker,'PAYLOAD',payload),patch.object(worker,'PACKAGE',root/'app'),patch.object(worker,'ensure_game_stopped'),patch.object(worker,'disc_revision',side_effect=[{'scenario':2,'id':'same','disc_content_sha256':'new'},{'scenario':2,'id':'same','disc_content_sha256':'old'}]),contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(ValueError,'another game revision'):worker.prepare(root/'fake.cue',work,2)
             self.assertEqual((work/'experimental-backup.bin').read_bytes(),b'preserved')
 
@@ -70,6 +70,19 @@ class DesktopTests(unittest.TestCase):
             path=Path(d)/'game.json';path.write_text('{}')
             worker.atomic_json(path,{'cue':'invented.cue'})
             self.assertEqual(json.loads(path.read_text()),{'cue':'invented.cue'});self.assertFalse(path.with_suffix('.json.part').exists())
+
+    def test_compatibility_check_rejects_existing_game_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'package.json').write_text(json.dumps({'build_id': 'test'}))
+            work = root/'game'
+            work.mkdir()
+            save = work/'experimental-backup.bin'
+            save.write_bytes(b'preserved')
+            with patch.object(worker, 'PAYLOAD', root):
+                with self.assertRaises(FileExistsError):
+                    worker.prepare(root/'disc.cue', work, compatibility_test=True)
+            self.assertEqual(save.read_bytes(), b'preserved')
 
     def test_python_children_force_utf8_and_disable_private_bytecode_caches(self):
         with patch.object(worker.subprocess,'Popen') as popen:
