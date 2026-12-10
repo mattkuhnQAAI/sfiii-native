@@ -35,7 +35,7 @@ def main():
             failures.append([name,'not a source file'])
         if path.parts[0] == 'profiles' and name not in {'profiles/scenario3-jp-v1_001.json','profiles/usa-v1.001.json','profiles/scenario1-v25_1.json','profiles/scenario2-v24.json','profiles/scenario3-v25_1.json','profiles/scenario3-v25_1-clean-049666dd.json','profiles/scenario2-v25_1-upgrade.json','profiles/scenario2-supplied-v1003.json','profiles/scenario2-v25_1-v1_003.json','profiles/scenario2-v25_1-v2_000.json','profiles/scenario3-v25_1-redump.json','profiles/scenario1-v25_1-addons.json','profiles/scenario2-v25_1-addons-v1_003.json','profiles/scenario2-v25_1-addons-v2_000.json','profiles/scenario3-v25_1-addons-redump.json'}:
             failures.append([name,'unreviewed generation profile'])
-        if path.parts[0] == 'desktop' and name not in {'desktop/dependencies.json','desktop/posix-dependencies.json'} and path.suffix not in {'.py','.cs'}:
+        if path.parts[0] == 'desktop' and name not in {'desktop/dependencies.json','desktop/posix-dependencies.json','desktop/launcher.manifest'} and path.suffix not in {'.py','.cs'}:
             failures.append([name,'not desktop application source'])
         if path.parts[0] == 'docs' and name not in {'docs/BUILDING.md','docs/USAGE.md','docs/DEVELOPMENT.md','docs/DESKTOP.md','docs/POSIX.md','docs/release-v0.8.0.md','docs/release-v0.9.0.md','docs/release-v0.9.1.md','docs/pr-review-2026-11.md'}:
             failures.append([name,'local history or unreviewed documentation'])
