@@ -13,10 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
-            target: linux-x86_64
-            sha256: e19948a7e29735c87ea71e5e9e282a189b04c309bfd175fde97a538a30e47e1f
-          - runner: macos-15
+          - runner: macos-26
             target: darwin-aarch64
             sha256: 9dcbc98f2505c655226ba5c73b3f5fff63d53305f35c7658aaa28c7daa513311
     steps:
