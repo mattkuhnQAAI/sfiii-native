@@ -1,0 +1,121 @@
+name: Verify published launcher covers
+on:
+  push:
+    branches: [codex/v094-launcher-smoke]
+permissions:
+  contents: read
+jobs:
+  launcher:
+    name: Launcher on ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x86_64
+            sha256: e19948a7e29735c87ea71e5e9e282a189b04c309bfd175fde97a538a30e47e1f
+          - runner: macos-15
+            target: darwin-aarch64
+            sha256: 9dcbc98f2505c655226ba5c73b3f5fff63d53305f35c7658aaa28c7daa513311
+    steps:
+      - name: Install Linux virtual display
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth libxft2 libxss1
+      - name: Verify download, open launcher and inspect the displayed covers
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          EXPECTED_SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/release-test"
+          mkdir -p "$dir/install path" "$dir/evidence"
+          name="SFIII-Native-0.9.4-$TARGET.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.4/$name" -o "$dir/$name"
+          actual=$(shasum -a 256 "$dir/$name" | cut -d' ' -f1)
+          test "$actual" = "$EXPECTED_SHA256"
+          printf '%s  %s\n' "$actual" "$name" > "$dir/evidence/archive.sha256"
+          tar -xzf "$dir/$name" -C "$dir/install path"
+          if [ "$TARGET" = darwin-aarch64 ]; then
+            test "$(uname -m)" = arm64
+            app="$dir/install path/SFIII Native.app"
+            resources="$app/Contents/Resources"
+            entry="$app/Contents/MacOS/SFIII Native"
+            codesign --verify --deep --strict --verbose=2 "$app" 2>&1 | tee "$dir/evidence/codesign.log"
+          else
+            test "$(uname -m)" = x86_64
+            resources="$dir/install path/SFIII Native"
+            entry="$resources/SFIII Native"
+          fi
+          show() {
+            if [ "$TARGET" = darwin-aarch64 ]; then "$@"
+            else xvfb-run -a --server-args '-screen 0 1440x900x24' "$@"
+            fi
+          }
+          payload="$resources/payload"
+          for scenario in 1 2 3 4; do
+            test -s "$payload/launcher-covers/scenario-$scenario.png"
+          done
+          show "$entry" --self-test "$dir/evidence/bootstrap" 2>&1 | tee "$dir/evidence/bootstrap.log"
+          test -s "$dir/evidence/bootstrap/launcher.json"
+
+          # Inspect the normal launch path after the native Tk window is drawn.
+          cat > "$dir/probe.py" <<'PY'
+          import json, os, platform, runpy, sys
+          from pathlib import Path
+          import tkinter as tk
+          from tkinter import ttk
+
+          def observe(root, *_args, **_kwargs):
+              root.update_idletasks()
+              root.update()
+              assert root.winfo_viewable(), 'Launcher window did not appear'
+              assert root.title() == 'Shining Force III Native', root.title()
+
+              def walk(parent):
+                  for child in parent.winfo_children():
+                      yield child
+                      yield from walk(child)
+
+              expected = ('God Warrior of the Kingdom', 'Target: Child of God',
+                          'Bulzome Rising', 'Premium Disc (reserved)')
+              found = {}
+              for button in walk(root):
+                  if not isinstance(button, ttk.Button) or button['text'] not in expected:
+                      continue
+                  image, = button['image']
+                  width = int(root.tk.call('image','width',image))
+                  height = int(root.tk.call('image','height',image))
+                  assert width > 0 and height > 0
+                  assert button.winfo_viewable(), button['text']
+                  assert button.winfo_rootx()+button.winfo_width() <= root.winfo_rootx()+root.winfo_width()
+                  assert button.winfo_rooty()+button.winfo_height() <= root.winfo_rooty()+root.winfo_height()
+                  found[button['text']] = dict(width=width, height=height, image=str(image), visible=True)
+              assert tuple(found) == expected, found
+              assert len({item['image'] for item in found.values()}) == 4
+              result = dict(platform=platform.system(), machine=platform.machine(),
+                            title=root.title(), covers=found, window_visible=True)
+              output = Path(os.environ['EVIDENCE'])/'covers.json'
+              output.write_text(json.dumps(result,indent=2)+'\n',encoding='utf8')
+              print(json.dumps(result,indent=2))
+              root.destroy()
+
+          tk.Tk.mainloop = observe
+          launcher = Path(sys.argv[1])
+          sys.argv = [str(launcher)]
+          sys.path.insert(0,str(launcher.parent))
+          runpy.run_path(str(launcher),run_name='__main__')
+          PY
+          export EVIDENCE="$dir/evidence"
+          show "$payload/python/bin/python3" -X utf8 -B "$dir/probe.py" \
+            "$payload/app/desktop/launcher_posix.py" 2>&1 | tee "$dir/evidence/covers.log"
+          test -s "$dir/evidence/covers.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launcher-v0.9.4-${{ matrix.target }}
+          path: ${{ runner.temp }}/release-test/evidence
+          retention-days: 7
