@@ -2,13 +2,19 @@
 
 **Shining Force III Recomp (Shining Force 3 Recomp)** is an experimental native PC static recompilation of Sega Saturn's **Shining Force III**. It supports the original USA Scenario 1 and selected translated editions of Scenarios 1–3 through exact-content disc profiles. The application generates C++ from your own disc's SH-2 code and compiles it locally using bundled tools. The runtime supplies Saturn graphics, sound, storage and other hardware services. This is a static recompilation, rather than a byte-matching source decompilation.
 
-## Latest release improvements — v0.9.3
+## Latest release improvements — v0.9.4
+
+- **Sharper Windows launcher.** Native system-DPI rendering, higher-contrast panels and text, and clean cover scaling.
+- **Cover art in every download.** The four covers are included on Windows, Linux x86-64, and Apple Silicon. Linux and macOS also get clickable scenario covers. The Premium Disc tile remains reserved.
+- **Launcher-only update.** Existing v0.9.3 game preparations can be reused on the same computer by selecting the same disc and game-data folder.
+
+## Previous improvements — v0.9.3
 
 - **New Windows launcher.** Scenario cards, a fairy selection cursor, separate save folders, and a dedicated optional graphics row. The Premium Disc card is reserved for future support.
 - **Clearer Windows Save Manager.** Separate import and export buttons, direct cartridge/internal memory selection, and a shortcut to open the save folder.
 - **Disc compatibility tools.** Windows can compile and boot-test a disc in an isolated folder when its boot and program files match a reviewed mapping. The identification report supports a local Redump DAT. Reviewed profiles can cover images with matching game data and different CD audio fingerprints.
 - **Experimental original Japanese Scenario 3.** GS-9203 V1.001 is registered, with local opening-route evidence. Broader gameplay still needs validation.
-- **Updated downloads for Windows x64, Linux x86-64, and Apple Silicon.** The visual redesign and Save Manager window are Windows-specific.
+- **Updated downloads for Windows x64, Linux x86-64, and Apple Silicon.** This release introduced the Windows Save Manager window.
 
 ## Previous improvements — v0.9.2
 
@@ -30,13 +36,13 @@ See the [v0.9.2 release notes](https://github.com/mattkuhnQAAI/sfiii-native/rele
 
 ## Downloads
 
-The latest release is [**v0.9.3**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.3). Extract the complete application archive. Players do not install a compiler, Python, Homebrew or Xcode, or enter compilation commands; **Prepare game** uses the bundled tools.
+The latest release is [**v0.9.4**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.4). Extract the complete application archive. Players do not install a compiler, Python, Homebrew or Xcode, or enter compilation commands; **Prepare game** uses the bundled tools.
 
 | Platform | Download | Validation scope |
 | --- | --- | --- |
-| Windows 10/11 x64 | [Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.3/SFIII-Native-0.9.3-win64.zip) | Launcher and save-manager smoke checks, plus original Japanese Scenario 3 opening routes. Full gameplay remains unvalidated. |
-| Linux x86-64 | [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.3/SFIII-Native-0.9.3-linux-x86_64.tar.gz) | Hosted native build and synthetic validation; real-disc gameplay and physical-device behavior remain unvalidated. |
-| Apple Silicon macOS 13+ | [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.3/SFIII-Native-0.9.3-darwin-aarch64.tar.gz) | Hosted ARM64 build and synthetic validation; real-disc gameplay, physical controllers and hardware audio remain unvalidated. Ad-hoc signed, not Apple-notarized. |
+| Windows 10/11 x64 | [Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.4/SFIII-Native-0.9.4-win64.zip) | Updated launcher smoke check. Save-manager and original Japanese Scenario 3 opening-route evidence carried forward from v0.9.3. Full gameplay remains unvalidated. |
+| Linux x86-64 | [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.4/SFIII-Native-0.9.4-linux-x86_64.tar.gz) | Updated archive and shared launcher UI checked locally. The underlying v0.9.3 build passed hosted synthetic validation. |
+| Apple Silicon macOS 13+ | [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.4/SFIII-Native-0.9.4-darwin-aarch64.tar.gz) | Updated archive, resource seal and shared launcher UI checked locally. The underlying v0.9.3 build passed hosted synthetic validation. Ad-hoc signed, without Apple notarization. |
 | Optional Windows graphics builder | [Separate builder ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/builder-v0.9.3/SFIII-Offline-Graphics-Builder-0.9.3-Windows-x64.zip) | Builds experimental artwork locally from your own discs. In-game artwork checks are strongest in Scenario 2; AI widescreen remains unsupported. |
 
 Checksums and platform validation summaries accompany the release. Builds contain **no disc images, BIOS, extracted assets, generated game programs, artwork packs or saves**. No BIOS is required by this runtime. Complete campaigns and hardware-faithful rendering/audio have not been fully validated.
@@ -70,7 +76,7 @@ The launcher separates original USA Scenario 1, translated Scenario 1, translate
 3. Click **Prepare game**, wait for automatic local preparation, then **Play**. Keep the application folder: it contains tools used by preparation and save import.
 4. For 16:9, leave **AI graphics Off**. Start with 5× and SSAA Off, then increase quality if performance permits.
 
-When updating from a published download, select your existing scenario data folder and run **Prepare game** again using the new application. Ordinary saves remain in that separate folder. **Native quick states and replay checkpoints are build/disc-specific:** retain the previous application/prepared build for its states, and use an ordinary in-game save to move progress between releases. A locally checked checkpoint migration is not automatic release-wide state compatibility.
+When updating from v0.9.3 to v0.9.4 on the same computer, select the same disc and game-data folder to reuse its preparation. For other updates, use **Prepare game** if the launcher asks. Ordinary saves stay in the selected game-data folder. **Native quick states and replay checkpoints are build/disc-specific:** retain the previous application/prepared build for its states, and use an ordinary in-game save to move progress between releases. A locally checked checkpoint migration is not automatic release-wide state compatibility.
 
 Controllers include SDL mappings for PlayStation, Xbox and generic devices, plus a binding/test utility for Saturn USB and other pads. The Saturn USB pad has physical local validation; that does not certify every controller model. **F5/F9** save/load native states, **F6** cycles game speed, **F8** captures an issue, **F10** toggles the toolbar, and **F11** toggles fullscreen. Escape opens the menu.
 

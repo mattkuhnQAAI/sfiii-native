@@ -86,14 +86,16 @@ Cancel stops the preparation process and its compiler children. An unfinished bu
 
 Local details are under `preparation/BUILD_ID/setup.log` in the game-data folder. These logs and any generated files stay local. Do not upload game data, generated code, saves or memory/video dumps to issues. No automatic upload occurs.
 
+All three downloads include the four launcher cover images. In-game graphics packs are separate.
+
 ## Building the downloadable package
 
 This is a maintainer step, not a player requirement. After normal dependency setup, use Python 3.11+ and the Windows .NET Framework C# compiler:
 
 ```powershell
-python tools/package-desktop.py --out 'D:\SFIII-packages\SFIII-Native-0.8.0-win64' --cache 'D:\SFIII-packages\downloads' --zip
+python tools/package-desktop.py --out 'D:\SFIII-packages\SFIII-Native-0.8.0-win64' --cache 'D:\SFIII-packages\downloads' --covers 'D:\SFIII-artwork\launcher' --zip
 ```
 
-The packager verifies archive hashes from `desktop/dependencies.json`, copies reusable source and required licenses, compiles the launcher and project-owned GPU shaders, and creates an external file inventory and ZIP checksum. It never reads a disc or takes generated game code as input. LLVM-MinGW supplies its own headers, libraries and static C++ runtime; the end-user build does not use Visual Studio or the Windows SDK. Python is the official isolated embedded distribution. Microsoft C++ headers/libraries are not bundled.
+The packager verifies archive hashes from `desktop/dependencies.json`, copies reusable source and required licenses, compiles the launcher and project-owned GPU shaders, and creates an external file inventory and ZIP checksum. Supply the four launcher cover PNGs as `scenario-1.png` through `scenario-4.png` in the external cover folder. The packager embeds them in the Windows launcher. It never reads a disc or takes generated game code as input. LLVM-MinGW supplies its own headers, libraries and static C++ runtime; the end-user build does not use Visual Studio or the Windows SDK. Python is the official isolated embedded distribution. Microsoft C++ headers/libraries are not bundled.
 
 The default developer workflow still supports Visual Studio/Clang. The portable MinGW workflow is separately validated because a compiler/ABI change is not automatically gameplay-equivalent. Before releasing a package, run all six runtime regression targets and the available transition suite with its locally compiled executable, inspect reference frames, and test controller/GPU/checkpoint behavior. A build in a sanitized environment is useful evidence; it is not a substitute for independent tests across Windows PCs and GPU drivers.

@@ -99,6 +99,7 @@ def main():
     p=argparse.ArgumentParser(__doc__)
     p.add_argument('--out',type=Path,required=True)
     p.add_argument('--cache',type=Path,required=True)
+    p.add_argument('--covers',type=Path,help='External launcher cover folder for distribution builds')
     p.add_argument('--shaders',type=Path,required=True,help='Project-owned SPIR-V from the shader CI job')
     a=p.parse_args()
     if sys.platform not in {'linux','darwin'}:raise ValueError('Build this package on Linux or macOS.')
@@ -112,6 +113,19 @@ def main():
     bootstrap(cache)
     package=out/('SFIII Native.app' if sys.platform=='darwin' else 'SFIII Native')
     resources=package/'Contents/Resources' if sys.platform=='darwin' else package
+    if a.covers is not None:
+        cover_root=a.covers.resolve()
+        if cover_root==ROOT or ROOT in cover_root.parents:
+            raise ValueError('Keep launcher cover images outside the source repository')
+        cover_destination=resources/'payload/launcher-covers'
+        cover_destination.mkdir(parents=True)
+        for index in range(1,5):
+            name=f'scenario-{index}.png'
+            cover=cover_root/name
+            with cover.open('rb') as stream:
+                if stream.read(8)!=b'\x89PNG\r\n\x1a\n':
+                    raise ValueError(f'Invalid PNG launcher cover: {cover}')
+            shutil.copy2(cover,cover_destination/name)
     payload=resources/'payload'
     app=payload/'app'
     app.mkdir(parents=True)

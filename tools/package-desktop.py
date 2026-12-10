@@ -69,8 +69,20 @@ def main():
     p.add_argument('--out',type=Path,required=True);p.add_argument('--cache',type=Path,required=True)
     p.add_argument('--zip',action='store_true',help='Also create an external ZIP after building the application')
     p.add_argument('--icon',type=Path,help='Optional local branding ICO outside the source repository')
+    p.add_argument('--covers',type=Path,required=True,help='External folder containing the four launcher cover PNGs')
     a=p.parse_args();out=external(a.out);cache=external(a.cache)
     icon=read_icon(external(a.icon)) if a.icon else None
+    cover_resources=[]
+    covers=external(a.covers)
+    for index in range(1,5):
+        name=f'scenario-{index}.png'
+        cover=external(covers/name)
+        if not cover.is_file():
+            raise ValueError(f'Missing launcher cover {name} in {covers}')
+        with cover.open('rb') as stream:
+            if stream.read(8)!=b'\x89PNG\r\n\x1a\n':
+                raise ValueError(f'Invalid PNG launcher cover: {cover}')
+        cover_resources.append(f'/resource:{cover},SFIII.Launcher.{name},private')
     if out.exists():raise ValueError('Choose a new package output folder to preserve earlier builds')
     cache.mkdir(parents=True,exist_ok=True);out.mkdir(parents=True)
     payload=out/'payload';app=payload/'app';app.mkdir(parents=True)
@@ -116,9 +128,9 @@ def main():
             subprocess.run(command+[str(ROOT/'native'/f'{name}.hlsl'),'-Fo',str(shaders/f'{name}.{fmt}')],check=True)
     csc=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     icon_args=['/win32icon:'+str(payload/'app-icon.ico')] if icon is not None else []
-    subprocess.run([str(csc),'/nologo','/target:winexe','/platform:x64','/optimize+','/debug-',*icon_args,
+    subprocess.run([str(csc),'/nologo','/target:winexe','/platform:x64','/optimize+','/debug-','/codepage:65001',*icon_args,*cover_resources,
                     '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',
-                    '/win32manifest:'+str(ROOT/'native/app.manifest'),'/out:'+str(out/'SFIII Native.exe'),str(ROOT/'desktop/Launcher.cs')],check=True)
+                    '/win32manifest:'+str(ROOT/'desktop/launcher.manifest'),'/out:'+str(out/'SFIII Native.exe'),str(ROOT/'desktop/Launcher.cs')],check=True)
     fingerprint=hashlib.sha256()
     for name in sorted(x.relative_to(payload).as_posix() for x in payload.rglob('*') if x.is_file() and x.suffix not in {'.pyc'}):
         # Large tool binaries are pinned by the dependency archive hashes; hash app/runtime/shaders here.
@@ -137,7 +149,7 @@ def main():
         '5. Wait for preparation, then click Play. No compiler installation, terminal commands or BIOS needed.\n\n'
         'Windows 10/11 x64 with .NET Framework 4.8 and a Vulkan/Direct3D 12 capable GPU.\n'
         'Preparation is offline, can take several minutes, and needs several GB of free space.\n'
-        'No game code or assets are included. Keep this application folder: it contains the tools used by setup and save import.\n'
+        'No disc images or extracted game assets are included. Keep this application folder: it contains the tools used by setup and save import.\n'
         'Experimental alpha; complete-game compatibility is not certified.\n'
         'Your saves and checkpoints stay in the separate game-data folder.\n'
         'Controller setup and Import saves are available after preparation.\n'

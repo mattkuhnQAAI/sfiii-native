@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -35,21 +36,23 @@ class Launcher : Form {
     readonly string root = AppDomain.CurrentDomain.BaseDirectory;
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     readonly TextBox cue = new TextBox(), work = new TextBox();
-    readonly Button selectDisc = new Button(), selectWork = new Button(), prepare = new Button(), play = new Button(), cancel = new Button(), controller = new Button(), import = new Button(), openFolder = new Button(), graphics = new Button(), originalGraphics = new Button();
-    readonly Button compatibility = new Button();
+    readonly MenuButton selectDisc = new MenuButton(), selectWork = new MenuButton(), prepare = new MenuButton(),
+        play = new MenuButton(), cancel = new MenuButton(), controller = new MenuButton(), import = new MenuButton(),
+        openFolder = new MenuButton(), graphics = new MenuButton(), originalGraphics = new MenuButton(),
+        compatibility = new MenuButton();
     readonly Label state = new Label();
     readonly ComboBox gameChoice = new ComboBox();
     readonly Panel surface = new Panel();
     readonly Button[] scenarioCards = {new Button(), new Button(), new Button(), new Button()};
     readonly Image[] covers = new Image[4];
-    readonly PictureBox featuredCover = new PictureBox();
+    readonly Panel featuredCover = new Panel();
     readonly Label featuredScenario = new Label(), featuredTitle = new Label(), featuredCharacter = new Label(), artworkStatus = new Label();
     readonly Button scenarioOneEdition = new Button();
     static readonly string[] ScenarioTitles = {"God Warrior of the Kingdom", "Target: Child of God", "Bulzome Rising", "Premium Disc"};
     static readonly string[] Characters = {"Synbios", "Medion", "Julian", ""};
-    static readonly Color Ink = Color.FromArgb(13,25,53), PanelBlue = Color.FromArgb(26,42,82),
-        Gold = Color.FromArgb(223,190,121), Cream = Color.FromArgb(255,241,210),
-        Muted = Color.FromArgb(194,207,231);
+    static readonly Color Ink = Color.FromArgb(8,15,29), PanelBlue = Color.FromArgb(15,26,46),
+        Gold = Color.FromArgb(232,188,104), Cream = Color.FromArgb(255,249,235),
+        Muted = Color.FromArgb(183,197,219);
     int activeGame;
     string defaultDataRoot;
     readonly ProgressBar progress = new ProgressBar();
@@ -82,6 +85,20 @@ class Launcher : Form {
         var label=new Label {Text=text,Left=x,Top=y,Width=width,Height=height,ForeColor=Cream,BackColor=Color.Transparent};
         surface.Controls.Add(label);return label;
     }
+    sealed class MenuButton : Button {
+        protected override void OnPaint(PaintEventArgs e) {
+            if(Enabled) {
+                base.OnPaint(e);
+                return;
+            }
+            e.Graphics.Clear(PanelBlue);
+            using(var border=new Pen(Color.FromArgb(130,142,169)))
+                e.Graphics.DrawRectangle(border,0,0,ClientSize.Width-1,ClientSize.Height-1);
+            TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Muted,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+        }
+    }
+
     void ButtonAt(Button button,string text,int x,int y,int width,EventHandler click) {
         button.Text=text;
         button.SetBounds(x,y,width,37);
@@ -96,8 +113,24 @@ class Launcher : Form {
     void PaintFrame(Graphics g,Rectangle rect,Color fill,bool selected) {
         using(var brush=new SolidBrush(fill))g.FillRectangle(brush,rect);
         using(var pen=new Pen(selected?Cream:Gold,selected?2:1))g.DrawRectangle(pen,rect);
-        rect.Inflate(-4,-4);
-        using(var pen=new Pen(Color.FromArgb(115,91,55)))g.DrawRectangle(pen,rect);
+    }
+    // WinForms scales control bounds for system DPI. Scale custom painting to match.
+    static Rectangle ScaleRect(Rectangle logical, float scale) {
+        return Rectangle.Round(new RectangleF(logical.X*scale,logical.Y*scale,
+            logical.Width*scale,logical.Height*scale));
+    }
+    static void DrawCover(Graphics g,Image image,Rectangle bounds) {
+        float scale=Math.Min((float)bounds.Width/image.Width,(float)bounds.Height/image.Height);
+        int width=(int)Math.Round(image.Width*scale), height=(int)Math.Round(image.Height*scale);
+        var destination=new Rectangle(bounds.X+(bounds.Width-width)/2,bounds.Y+(bounds.Height-height)/2,width,height);
+        var previous=g.Save();
+        g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+        using(var edge=new System.Drawing.Imaging.ImageAttributes()) {
+            edge.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(image,destination,0,0,image.Width,image.Height,GraphicsUnit.Pixel,edge);
+        }
+        g.Restore(previous);
     }
     void DrawCoverPlaceholder(Graphics g,Rectangle rect,int index) {
         PaintFrame(g,rect,Color.FromArgb(16,28,55),false);
@@ -105,7 +138,7 @@ class Launcher : Form {
             TextRenderer.DrawText(g,new[]{"I","II","III","P"}[index],font,rect,Gold,
                 TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
     }
-    void DrawFairy(Graphics g,int x,int y) {
+    void DrawFairy(Graphics g,float scale) {
         // Original pixel cursor. Paint only the colored cells.
         string[] pixels={"........+.....","..ww..........","..wg..hh..ww..","...wg.heh.wgw.","....w.eh.wg...",
                          "...wgreeewg...","..wg..rrrww...","...w..rcr..w..",".....rrcr.....",
@@ -114,45 +147,33 @@ class Launcher : Form {
         Color[] palette={Color.Gold,Color.Ivory,Color.MediumAquamarine,Color.Sienna,Color.PeachPuff,Color.SeaGreen,Gold};
         for(int row=0;row<pixels.Length;++row)for(int col=0;col<pixels[row].Length;++col) {
             int index=symbols.IndexOf(pixels[row][col]);
-            if(index>=0)using(var brush=new SolidBrush(palette[index]))g.FillRectangle(brush,x+col*2,y+row*2,2,2);
+            if(index>=0)using(var brush=new SolidBrush(palette[index]))g.FillRectangle(brush,ScaleRect(new Rectangle(292+col*2,52+row*2,2,2),scale));
         }
     }
     void PaintCard(Button button,int index,Graphics g) {
         bool selected=index==Scenarios[activeGame]-1;
         PaintFrame(g,new Rectangle(1,1,button.Width-3,button.Height-3),
-            selected?Color.FromArgb(41,58,91):PanelBlue,selected);
-        var coverBounds=new Rectangle(13,11,73,78);
-        if(covers[index]!=null)g.DrawImage(covers[index],coverBounds);
+            selected?Color.FromArgb(24,42,70):PanelBlue,selected);
+        float scale=button.Width/339f;
+        var coverBounds=ScaleRect(new Rectangle(13,11,73,86),scale);
+        if(covers[index]!=null)DrawCover(g,covers[index],coverBounds);
         else DrawCoverPlaceholder(g,coverBounds,index);
         using(var heading=new Font("Segoe UI",9,FontStyle.Bold))
         using(var title=new Font("Georgia",12,FontStyle.Bold))
         using(var detail=new Font("Segoe UI",10)) {
-            if(index==3) {
-                // Use grayscale antialiasing for the disabled card's painted text.
-                // This avoids colored edges from ClearType over the dark panel.
-                var previousHint=g.TextRenderingHint;
-                g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                using(var labelBrush=new SolidBrush(Gold))
-                using(var titleBrush=new SolidBrush(Cream))
-                using(var detailBrush=new SolidBrush(Muted)) {
-                    g.DrawString("BONUS DISC",heading,labelBrush,97,11);
-                    g.DrawString(ScenarioTitles[index],title,titleBrush,97,34);
-                    g.DrawString("Reserved for future support",detail,detailBrush,97,77);
-                }
-                g.TextRenderingHint=previousHint;
-            } else {
-                TextRenderer.DrawText(g,"SCENARIO "+(index+1),heading,new Point(98,11),Gold);
-                TextRenderer.DrawText(g,ScenarioTitles[index],title,new Rectangle(98,32,208,42),
-                    Cream,TextFormatFlags.WordBreak|TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(g,Characters[index],detail,new Point(96,76),Muted);
-            }
+            TextRenderer.DrawText(g,index==3?"BONUS DISC":"SCENARIO "+(index+1),heading,
+                ScaleRect(new Rectangle(98,11,204,20),scale),Gold,TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g,ScenarioTitles[index],title,ScaleRect(new Rectangle(98,32,208,42),scale),
+                Cream,TextFormatFlags.WordBreak|TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g,index==3?"Reserved for future support":Characters[index],detail,
+                ScaleRect(new Rectangle(98,78,206,22),scale),Muted,TextFormatFlags.NoPadding);
         }
-        if(selected)DrawFairy(g,292,52);
+        if(selected)DrawFairy(g,scale);
         if(button.Focused)ControlPaint.DrawFocusRectangle(g,new Rectangle(7,7,button.Width-14,button.Height-14),Cream,PanelBlue);
     }
     void RefreshArtwork() {
         int index=Scenarios[activeGame]-1;
-        featuredCover.Image=covers[index];featuredCover.Invalidate();
+        featuredCover.Invalidate();
         featuredScenario.Text="SCENARIO "+(index+1)+(index==0?(activeGame==3?"   /   TRANSLATED":"   /   ORIGINAL USA"):"");
         featuredTitle.Text=ScenarioTitles[index];
         featuredCharacter.Text=Characters[index];
@@ -162,6 +183,7 @@ class Launcher : Form {
         foreach(var card in scenarioCards)card.Invalidate();
     }
     public Launcher(string testRoot) {
+        SuspendLayout();
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Text="Shining Force III Native";
         Font=new Font("Segoe UI",10);
@@ -174,24 +196,31 @@ class Launcher : Form {
         surface.Size=new Size(1176,742);surface.BackColor=Ink;
         Controls.Add(surface);
         surface.Paint+=delegate(object sender,PaintEventArgs e) {
-            PaintFrame(e.Graphics,new Rectangle(12,10,1150,63),PanelBlue,false);
-            PaintFrame(e.Graphics,new Rectangle(379,87,783,204),PanelBlue,false);
+            float scale=surface.Width/1176f;
+            PaintFrame(e.Graphics,ScaleRect(new Rectangle(12,10,1150,63),scale),PanelBlue,false);
+            PaintFrame(e.Graphics,ScaleRect(new Rectangle(379,87,783,204),scale),PanelBlue,false);
             foreach(int y in new[]{305,378,451})
-                PaintFrame(e.Graphics,new Rectangle(379,y,783,64),PanelBlue,false);
-            using(var pen=new Pen(Gold))e.Graphics.DrawLine(pen,19,641,1161,641);
+                PaintFrame(e.Graphics,ScaleRect(new Rectangle(379,y,783,64),scale),PanelBlue,false);
+            using(var pen=new Pen(Gold))e.Graphics.DrawLine(pen,19*scale,641*scale,1161*scale,641*scale);
         };
         var heading=TextAt("Shining Force III Native",20,18,1135,48);
         heading.TextAlign=ContentAlignment.MiddleCenter;heading.Font=new Font("Georgia",27,FontStyle.Bold);
 
         gameChoice.DropDownStyle=ComboBoxStyle.DropDownList;
-        gameChoice.Items.AddRange(new object[]{"Scenario 1 â€” original USA","Scenario 1 â€” translated (experimental)","Scenario 2","Scenario 3"});
+        gameChoice.Items.AddRange(new object[]{"Scenario 1 \u2014 original USA","Scenario 1 \u2014 translated (experimental)","Scenario 2","Scenario 3"});
         gameChoice.SelectedIndex=0;
         gameChoice.Visible=false;gameChoice.TabStop=false;
         surface.Controls.Add(gameChoice);
         for(int item=0;item<scenarioCards.Length;++item) {
             int index=item;
-            string art=Path.Combine(root,"artwork","scenario-"+(index+1)+".png");
-            try {using(var image=Image.FromFile(art))covers[index]=new Bitmap(image);} catch(IOException){} catch(ArgumentException){}
+            string art="scenario-"+(index+1)+".png";
+            using(var stream=typeof(Launcher).Assembly.GetManifestResourceStream("SFIII.Launcher."+art)) {
+                if(stream!=null)using(var image=Image.FromStream(stream))covers[index]=new Bitmap(image);
+                else {
+                    string local=Path.Combine(root,"artwork",art);
+                    try {using(var image=Image.FromFile(local))covers[index]=new Bitmap(image);} catch(IOException){} catch(ArgumentException){}
+                }
+            }
             var card=scenarioCards[index];
             card.SetBounds(20,88+index*131,339,112);
             card.FlatStyle=FlatStyle.Flat;card.FlatAppearance.BorderSize=0;
@@ -202,9 +231,12 @@ class Launcher : Form {
             surface.Controls.Add(card);
         }
 
-        featuredCover.SetBounds(400,102,164,172);featuredCover.SizeMode=PictureBoxSizeMode.Zoom;
+        featuredCover.SetBounds(400,102,164,172);
         featuredCover.Paint+=delegate(object sender,PaintEventArgs e) {
-            if(featuredCover.Image==null)DrawCoverPlaceholder(e.Graphics,new Rectangle(1,1,featuredCover.Width-3,featuredCover.Height-3),Scenarios[activeGame]-1);
+            int index=Scenarios[activeGame]-1;
+            var bounds=new Rectangle(1,1,featuredCover.Width-3,featuredCover.Height-3);
+            if(covers[index]==null)DrawCoverPlaceholder(e.Graphics,bounds,index);
+            else DrawCover(e.Graphics,covers[index],bounds);
         };
         surface.Controls.Add(featuredCover);
         featuredScenario.SetBounds(586,109,551,23);featuredScenario.ForeColor=Gold;
@@ -219,15 +251,15 @@ class Launcher : Form {
             entry.BackColor=Ink;entry.ForeColor=Cream;entry.BorderStyle=BorderStyle.FixedSingle;
             surface.Controls.Add(entry);
         }
-        TextAt("Disc image Â· CUE or CHD",394,312,520,20);
+        TextAt("Disc image \u00b7 CUE or CHD",394,312,520,20);
         cue.SetBounds(394,337,606,25);
-        ButtonAt(selectDisc,"Browseâ€¦",1010,321,135,delegate {
+        ButtonAt(selectDisc,"Browse\u2026",1010,321,135,delegate {
             using(var d=new OpenFileDialog {Filter="Saturn disc image (*.cue;*.chd)|*.cue;*.chd",Title="Choose your own supported Saturn disc"})
                 if(d.ShowDialog(this)==DialogResult.OK)cue.Text=d.FileName;
         });
         TextAt("Game and saves",394,386,450,20);
         work.SetBounds(394,410,485,24);
-        ButtonAt(selectWork,"Chooseâ€¦",889,394,116,delegate {
+        ButtonAt(selectWork,"Choose\u2026",889,394,116,delegate {
             using(var d=new FolderBrowserDialog {Description="Choose the folder for this game's saves, quick states, and prepared files.",SelectedPath=work.Text})
                 if(d.ShowDialog(this)==DialogResult.OK)work.Text=d.SelectedPath;
         });
@@ -239,16 +271,17 @@ class Launcher : Form {
         TextAt("Optional graphics",394,459,400,20);
         artworkStatus.SetBounds(395,482,435,21);artworkStatus.ForeColor=Muted;artworkStatus.BackColor=Color.Transparent;
         surface.Controls.Add(artworkStatus);
-        ButtonAt(graphics,"Manage packsâ€¦",843,467,145,delegate {SelectGraphics();});
+        ButtonAt(graphics,"Manage packs\u2026",843,467,145,delegate {SelectGraphics();});
         ButtonAt(originalGraphics,"Use original artwork",998,467,147,delegate {RunGraphicsTool(null);});
 
         ButtonAt(play,"Play",382,531,379,delegate {Play(null,EventArgs.Empty);});
-        play.Height=53;play.Font=new Font("Georgia",19,FontStyle.Bold);play.BackColor=Color.FromArgb(143,104,48);
+        play.Height=53;play.Font=new Font("Georgia",19,FontStyle.Bold);play.BackColor=Color.FromArgb(215,163,75);play.ForeColor=Ink;
         ButtonAt(prepare,"Prepare game",775,531,385,Prepare);
         prepare.Height=53;prepare.Font=new Font("Georgia",16,FontStyle.Bold);
         state.SetBounds(382,595,650,25);state.ForeColor=Muted;surface.Controls.Add(state);
         progress.SetBounds(383,621,774,10);surface.Controls.Add(progress);
         ButtonAt(cancel,"Cancel",1049,586,111,delegate {CancelWorker();});
+        cancel.Height=32;
 
         ButtonAt(controller,"Controller setup",20,657,365,delegate {LaunchControllerSetup();});
         ButtonAt(import,"Save manager",402,657,365,delegate {LaunchScript("import-saturn-save.ps1",true);});
@@ -278,6 +311,11 @@ class Launcher : Form {
             if(busy && MessageBox.Show(this,"Cancel preparation and close? Existing saves will be kept.","Preparation is running",MessageBoxButtons.YesNo)!=DialogResult.Yes) {e.Cancel=true;return;}
             CancelWorker();
         };
+        AutoScaleDimensions=new SizeF(96,96);
+        AutoScaleMode=AutoScaleMode.Dpi;
+        ResumeLayout(true);
+        PerformAutoScale();
+        ClientSize=new Size(Math.Min(ClientSize.Width,available.Width-32),Math.Min(ClientSize.Height,available.Height-56));
     }
     void SaveSettings() {
         Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
@@ -450,6 +488,24 @@ class Launcher : Form {
         }
         if(testRoot!=null) form.Shown+=delegate {
             try {
+                bool discLabel=false;
+                foreach(Control control in form.surface.Controls)
+                    if(control.Text=="Disc image \u00b7 CUE or CHD")discLabel=true;
+                if(!discLabel || form.selectDisc.Text!="Browse\u2026" || form.selectWork.Text!="Choose\u2026" ||
+                   form.graphics.Text!="Manage packs\u2026" ||
+                   (string)form.gameChoice.Items[0]!="Scenario 1 \u2014 original USA")
+                    throw new Exception("Launcher punctuation is corrupt");
+                if(typeof(Launcher).Assembly.GetManifestResourceInfo("SFIII.Launcher.scenario-1.png")!=null) {
+                    for(int scenario=0;scenario<3;++scenario) {
+                        form.SelectGame(scenario);
+                        if(form.covers[scenario]==null || Scenarios[form.activeGame]!=scenario+1)
+                            throw new Exception("Embedded Scenario "+(scenario+1)+" cover was not displayed");
+                    }
+                    if(form.covers[3]==null)throw new Exception("Embedded Premium Disc cover is missing");
+                    form.SelectGame(0);
+                }
+                if(form.cancel.Bounds.IntersectsWith(form.progress.Bounds))
+                    throw new Exception("Cancel overlaps the progress bar");
                 Directory.CreateDirectory(testRoot);form.SetBusy(true);
                 if(form.prepare.Enabled || form.play.Enabled || form.graphics.Enabled || form.originalGraphics.Enabled || !form.cancel.Enabled)throw new Exception("Busy controls are invalid");
                 form.SetBusy(false);if(form.play.Enabled || form.graphics.Enabled || form.originalGraphics.Enabled)throw new Exception("Unprepared installation must not be playable or accept artwork");
