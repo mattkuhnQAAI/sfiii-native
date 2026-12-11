@@ -22,7 +22,7 @@ The current application offers **1× / 2× / 5× / 9×** in the menu and toolbar
 
 At normal speed, gameplay and audio keep the original roughly 59.8 Hz NTSC clock. Presentation targets that rate; higher monitor refresh does not speed up the game, and individual animations can update less often. Internal resolution stays at your chosen value: there is no automatic quality reduction. GPU tile binning and parallel composition of supported background rows reduce rendering overhead on suitable hardware, but performance in untested scenes is not guaranteed.
 
-**Menu > Aspect ratio (beta) > 16:9** adds horizontal scenery; choose **4:3** for original framing. HUD/dialogue remain centered. The rotation-floor viewport window expands horizontally, retaining its vertical limits. Game-side object culling still uses original assumptions, so missing objects or pop-in at new edges can remain. Higher resolution and widescreen are experimental presentation features, not a claim of exact hardware output.
+Under **Graphics → Aspect ratio (beta)**, choose **16:10** for a narrower widescreen view or **16:9** for the widest view. **4:3** restores the original framing. All three keep the HUD and dialogue centered. The 16:10 view exposes less of the region where the game can draw in terrain or objects as the camera moves.
 
 ## Game speed
 

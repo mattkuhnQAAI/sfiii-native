@@ -408,7 +408,7 @@ index cb6af72..3b4d097 100644
          if (g_hooks[i].addr == addr) {
              if (g_hooks[i].fn) g_hooks[i].fn(c, addr);
 diff --git a/runtime/src/host/host.cpp b/runtime/src/host/host.cpp
-index feded39..7b246b3 100644
+index feded39..92ddf50 100644
 --- a/runtime/src/host/host.cpp
 +++ b/runtime/src/host/host.cpp
 @@ -42,6 +42,22 @@
@@ -523,8 +523,8 @@ index feded39..7b246b3 100644
 +        if(found) {Settings prefs;std::vector<std::string> issues;prefs.read(text,issues);
 +            if(issues.empty())g_settings.set("display","aspect",prefs.get("display","aspect"));}
 +    }
-+    if(const char* mode=std::getenv("SF3_WIDESCREEN"))g_settings.set("display","aspect",std::strcmp(mode,"1")==0?"16:9":"4:3");
-+    vdp1_widescreen(g_settings.get("display","aspect")=="16:9");
++    if(const char* mode=std::getenv("SF3_WIDESCREEN"))g_settings.set("display","aspect",std::strcmp(mode,"1")==0 || std::strcmp(mode,"16:10")==0?"16:10":std::strcmp(mode,"16:9")==0?"16:9":"4:3");
++    vdp1_widescreen(g_settings.get("display","aspect")!="4:3");
 +    const int saved_scale=g_settings.number("display","internal_scale");
 +    // The 4x menu preset was retired. Existing player preferences open at 5x;
 +    // an explicit --render-scale 4 remains available for developer comparisons.
@@ -550,7 +550,7 @@ index feded39..7b246b3 100644
      load_settings(cfg.settings);
      int s = cfg.scale > 0 ? cfg.scale : g_settings.number("display", "scale");
      bool full = cfg.fullscreen || g_settings.flag("display", "fullscreen");
-@@ -121,16 +215,66 @@ bool host_window(const SaturnConfig& cfg) {
+@@ -121,16 +215,71 @@ bool host_window(const SaturnConfig& cfg) {
      SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
      full = true;
  #endif
@@ -572,6 +572,11 @@ index feded39..7b246b3 100644
 +    const char* shader_override=std::getenv("SF3_GPU_SHADER_DIR");
 +    std::string shader_dir=shader_override?shader_override:std::string(SDL_GetBasePath())+"shaders";
 +    g_gpu_active=g_gpu.initialize(g_ren,shader_dir);
++    if(g_gpu_active && !g_gpu.has_surface_materials() && !g_settings_path.empty())
++        g_gpu.load_surface_materials(std::filesystem::u8path(g_settings_path).parent_path()/"surface-materials.txt");
++    if(g_gpu_active && !g_gpu.has_surface_materials())
++        g_gpu.load_surface_materials(std::filesystem::u8path(shader_dir)/"surface-materials.txt");
++    g_gpu.surface_filter(g_settings.flag("display","surface_filter"));
 +    if(const char* aa=std::getenv("SF3_AA"))g_gpu.antialiasing(std::strcmp(aa,"1")==0);
 +    if(const char* ray=std::getenv("SF3_RAY_SHADOWS"))g_gpu.ray_shadows(std::strcmp(ray,"1")==0);
 +    vdp1_gpu_available(g_gpu_active);vdp1_hd_collect(gpu_picture_active());
@@ -618,7 +623,7 @@ index feded39..7b246b3 100644
      return true;
  }
  
-@@ -150,6 +294,11 @@ bool host_open() {
+@@ -150,6 +299,11 @@ bool host_open() {
      g_touchscreen = touch_devices > 0;
      g_base = Clock::now();
      g_paced = !g_cfg.realtime;
@@ -630,7 +635,7 @@ index feded39..7b246b3 100644
      return true;
  }
  
-@@ -163,6 +312,21 @@ struct HostCall {
+@@ -163,6 +317,21 @@ struct HostCall {
  static SDL_AudioStream* g_audio;
  static const int kLead = 2205, kMax = 11025;    // frames: 50 ms ahead, 250 ms at most
  static int g_underruns, g_dropped;
@@ -652,7 +657,7 @@ index feded39..7b246b3 100644
  
  static void audio_silence(int frames) {
      std::vector<int16_t> z((size_t)frames * 2);
-@@ -174,23 +338,122 @@ bool host_audio_open() {
+@@ -174,23 +343,122 @@ bool host_audio_open() {
      SDL_AudioSpec spec = {SDL_AUDIO_S16, 2, 44100};
      g_audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
      if (!g_audio) { sat_note("SDL audio: %s (no sound)", SDL_GetError()); return false; }
@@ -779,7 +784,7 @@ index feded39..7b246b3 100644
  }
  
  // ---- the pad ----------------------------------------------------------------------------------
-@@ -281,6 +544,9 @@ static void read_pads() {
+@@ -281,6 +549,9 @@ static void read_pads() {
          if (k[key] && !(alt && key == SDL_SCANCODE_RETURN)) b[0] |= bit;   // Alt+Enter is fullscreen
      for (auto& p : g_pads) {
          int s = g_slots.slot_of(p.id);
@@ -789,7 +794,7 @@ index feded39..7b246b3 100644
          if (s >= 0) b[s] |= gamepad_buttons(p.pad, p.map);
      }
      for (int s = 0; s < kHostSlots; ++s) {
-@@ -292,6 +558,7 @@ static void read_pads() {
+@@ -292,6 +563,7 @@ static void read_pads() {
  }
  
  static void pad_added(SDL_JoystickID id) {
@@ -797,7 +802,7 @@ index feded39..7b246b3 100644
      SDL_Gamepad* pad = SDL_OpenGamepad(id);
      if (!pad) return;
      char guid[33];
-@@ -303,7 +570,11 @@ static void pad_added(SDL_JoystickID id) {
+@@ -303,7 +575,11 @@ static void pad_added(SDL_JoystickID id) {
          return;
      }
      g_pads.push_back({pad, id, bind_gamepad(guid)});
@@ -810,7 +815,7 @@ index feded39..7b246b3 100644
  }
  
  static void pad_removed(SDL_JoystickID id) {
-@@ -329,6 +600,7 @@ void host_rebind() {
+@@ -329,6 +605,7 @@ void host_rebind() {
  void host_pad_event(const SDL_Event& e) {
      if (e.type == SDL_EVENT_GAMEPAD_ADDED) pad_added(e.gdevice.which);
      if (e.type == SDL_EVENT_GAMEPAD_REMOVED) pad_removed(e.gdevice.which);
@@ -818,7 +823,7 @@ index feded39..7b246b3 100644
  }
  
  std::vector<HostController> host_controllers() {
-@@ -336,6 +608,9 @@ std::vector<HostController> host_controllers() {
+@@ -336,6 +613,9 @@ std::vector<HostController> host_controllers() {
      std::vector<HostController> out;
      for (auto& p : g_pads) {
          int s = g_slots.slot_of(p.id);
@@ -828,23 +833,24 @@ index feded39..7b246b3 100644
          if (s >= 0) out.push_back({SDL_GetGamepadName(p.pad), s, gamepad_buttons(p.pad, p.map) != 0});
      }
      std::sort(out.begin(), out.end(), [](const HostController& a, const HostController& b) { return a.slot < b.slot; });
-@@ -438,7 +713,7 @@ static uint16_t touch_read() {
+@@ -438,7 +718,7 @@ static uint16_t touch_read() {
  // by as long as it was, so the run is the same run with or without it. A panel of two columns where
  // the screen is wide enough, the game's choices in one and the touch pad's in the other, each a row:
  // an action, a choice of a few, a slider, or a switch.
 -enum MenuId { M_RESUME, M_SAVES, M_QUIT, M_PAD, M_SIZE, M_STYLE, M_MENU_BUTTON };
-+enum MenuId { M_RESUME, M_SAVES, M_QUIT, M_PAD, M_SIZE, M_STYLE, M_MENU_BUTTON, M_REPLAY_SAVE, M_REPLAY_LOAD, M_CAPTURE, M_RESOLUTION, M_ASPECT, M_STATE_SAVE, M_STATE_LOAD, M_SPEED, M_AA, M_RAY, M_AI_GRAPHICS, M_FULLSCREEN, M_TOOLBAR, M_VSYNC, M_IMAGE_FILTER, M_SSAA, M_VERTEX, M_HIRES };
++enum MenuId { M_RESUME, M_SAVES, M_QUIT, M_PAD, M_SIZE, M_STYLE, M_MENU_BUTTON, M_REPLAY_SAVE, M_REPLAY_LOAD, M_CAPTURE, M_RESOLUTION, M_ASPECT, M_STATE_SAVE, M_STATE_LOAD, M_SPEED, M_AA, M_RAY, M_AI_GRAPHICS, M_FULLSCREEN, M_TOOLBAR, M_VSYNC, M_IMAGE_FILTER, M_SSAA, M_VERTEX, M_HIRES, M_SURFACE_FILTER };
  enum class Control { Action, Choice, Slider, Switch };
  struct MenuRow { MenuId id; Control control; int column; SDL_FRect r; };
  struct MenuLayout { SDL_FRect panel; float u; float title_y; float section_y[2]; float column_x[2]; std::vector<MenuRow> rows; };
-@@ -456,10 +731,52 @@ static void setting_change(const char* key, const char* value) {
+@@ -456,10 +736,57 @@ static void setting_change(const char* key, const char* value) {
      host_settings_save();
  }
  
 -static int choice_count(MenuId id) { return id == M_PAD ? 3 : 2; }
 -static const char* choice_name(MenuId id, int i) { return id == M_PAD ? kPadModeNames[i] : kStyleNames[i]; }
 +static void resolution_set(int scale);
-+static void aspect_set(bool wide);
++static void aspect_set(int index);
++static constexpr const char* kAspects[]={"4:3","16:10","16:9"};
 +static void aa_set(bool enabled);
 +static void ray_set(bool enabled);
 +static void ai_set(int mode);
@@ -868,13 +874,14 @@ index feded39..7b246b3 100644
 +static const int kRenderScales[]={1,2,5,9};
 +static constexpr int kRenderScaleCount=sizeof(kRenderScales)/sizeof(kRenderScales[0]);
 +static const char* kRenderNames[]={"1x","2x","5x","9x"};
-+static int choice_count(MenuId id) { return id==M_IMAGE_FILTER ? 5 : id==M_TOOLBAR ? 3 : id==M_AI_GRAPHICS ? (g_ai_ready[2]?4:g_ai_ready[1]?3:2) : id==M_SPEED ? 3 : id==M_RESOLUTION ? kRenderScaleCount : id==M_PAD ? 3 : 2; }
++static int choice_count(MenuId id) { return id==M_IMAGE_FILTER ? 5 : id==M_ASPECT ? 3 : id==M_TOOLBAR ? 3 : id==M_AI_GRAPHICS ? (g_ai_ready[2]?4:g_ai_ready[1]?3:2) : id==M_SPEED ? 3 : id==M_RESOLUTION ? kRenderScaleCount : id==M_PAD ? 3 : 2; }
 +static const char* choice_name(MenuId id, int i) {
 +    if(id==M_IMAGE_FILTER) {static const char* names[]={"Nearest","Bilinear","Integer smooth","Bicubic","Lanczos"};return names[i];}
-+    return id==M_VERTEX || id==M_HIRES ? (i?"On":"Off") : id==M_SSAA ? (i?"4x":"Off") : id==M_FULLSCREEN ? (i?"Fullscreen":"Windowed") : id==M_VSYNC ? (i?"On":"Off") : id==M_TOOLBAR ? (i==0?"Auto":i==1?"Shown":"Hidden") : id==M_AI_GRAPHICS ? (i==0?"Off":i==1?"Animated":i==2?"Illustrated":"General") : id==M_RAY ? (i?"Low":"Off") : id==M_AA ? (i?"Light":"Off") : id==M_SPEED ? (i==0?"1x":i==1?"2x":"3x") : id==M_ASPECT ? (i?"16:9":"4:3") : id==M_RESOLUTION ? kRenderNames[i] : id == M_PAD ? kPadModeNames[i] : kStyleNames[i];
++    return id==M_VERTEX || id==M_HIRES || id==M_SURFACE_FILTER ? (i?"On":"Off") : id==M_SSAA ? (i?"4x":"Off") : id==M_FULLSCREEN ? (i?"Fullscreen":"Windowed") : id==M_VSYNC ? (i?"On":"Off") : id==M_TOOLBAR ? (i==0?"Auto":i==1?"Shown":"Hidden") : id==M_AI_GRAPHICS ? (i==0?"Off":i==1?"Animated":i==2?"Illustrated":"General") : id==M_RAY ? (i?"Low":"Off") : id==M_AA ? (i?"Light":"Off") : id==M_SPEED ? (i==0?"1x":i==1?"2x":"3x") : id==M_ASPECT ? kAspects[i] : id==M_RESOLUTION ? kRenderNames[i] : id == M_PAD ? kPadModeNames[i] : kStyleNames[i];
 +}
  
  static int choice_at(MenuId id) {
++    if(id==M_SURFACE_FILTER)return g_settings.flag("display","surface_filter")?1:0;
 +    if(id==M_VERTEX || id==M_HIRES)return g_settings.flag("display",id==M_VERTEX?"vertex_precision":"high_resolution_backgrounds")?1:0;
 +    if(id==M_SSAA)return g_settings.get("display","ssaa")=="4x"?1:0;
 +    if(id==M_IMAGE_FILTER) {auto mode=g_settings.get("display","image_filter");return mode=="nearest"?0:mode=="integer_smooth"?2:mode=="bicubic"?3:mode=="lanczos"?4:1;}
@@ -887,12 +894,15 @@ index feded39..7b246b3 100644
 +    if(id==M_AI_GRAPHICS)return g_ai_mode;
 +#endif
 +    if(id==M_SPEED)return g_game_speed-1;
-+    if(id==M_ASPECT)return vdp1_widescreen()?1:0;
++    if(id==M_ASPECT) {
++        const auto aspect=g_settings.get("display","aspect");
++        return aspect=="16:9"?2:aspect=="16:10"?1:0;
++    }
 +    if(id==M_RESOLUTION) {for(int i=0;i<kRenderScaleCount;++i) if(vdp1_render_scale()==kRenderScales[i]) return i;return 0;}
      std::string v = g_settings.get("touch", id == M_PAD ? "controls" : "style");
      for (int i = 0; i < choice_count(id); ++i)
          if (v == (id == M_PAD ? kPadModes[i] : kStyles[i])) return i;
-@@ -468,6 +785,37 @@ static int choice_at(MenuId id) {
+@@ -468,6 +795,45 @@ static int choice_at(MenuId id) {
  
  static void choose(MenuId id, int i) {
      i = (i + choice_count(id)) % choice_count(id);
@@ -901,6 +911,14 @@ index feded39..7b246b3 100644
 +#ifdef SF3_CONTROLLER_SUPPORT
 +        if(id==M_VERTEX)sf3::vertex_precision_configure(g_gpu_active && i);
 +        else vdp2_hires_backgrounds(g_gpu_active && i);
++        if(g_last)upload_frame(*g_last);
++#endif
++        host_settings_save();return;
++    }
++    if(id==M_SURFACE_FILTER) {
++        g_settings.set("display","surface_filter",i?"true":"false");
++#ifdef SF3_CONTROLLER_SUPPORT
++        g_gpu.surface_filter(i!=0);
 +        if(g_last)upload_frame(*g_last);
 +#endif
 +        host_settings_save();return;
@@ -925,18 +943,19 @@ index feded39..7b246b3 100644
 +    if(id==M_RAY) {ray_set(i!=0);return;}
 +    if(id==M_AI_GRAPHICS) {ai_set(i);return;}
 +    if(id==M_SPEED) {speed_set(i+1);return;}
-+    if(id==M_ASPECT) {aspect_set(i!=0);return;}
++    if(id==M_ASPECT) {aspect_set(i);return;}
 +    if(id==M_RESOLUTION) {resolution_set(kRenderScales[i]);return;}
      setting_change(id == M_PAD ? "controls" : "style", id == M_PAD ? kPadModes[i] : kStyles[i]);
  }
  
-@@ -480,27 +828,94 @@ static void pad_size_set(int size) {
+@@ -480,27 +846,95 @@ static void pad_size_set(int size) {
  static const char* menu_label(MenuId id) {
      switch (id) {
      case M_RESUME: return "Resume";
 +    case M_SSAA: return "Supersampling";
 +    case M_VERTEX: return "Vertex precision";
 +    case M_HIRES: return "Sharper backgrounds";
++    case M_SURFACE_FILTER: return "Floor and wall filtering";
 +    case M_FULLSCREEN: return "Fullscreen (F11)";
 +    case M_TOOLBAR: return "Toolbar (F10)";
 +    case M_VSYNC: return "VSync";
@@ -1009,7 +1028,7 @@ index feded39..7b246b3 100644
 +    game.push_back({M_CAPTURE, Control::Action});
 +    display={{M_FULLSCREEN,Control::Choice},{M_ASPECT,Control::Choice},
 +             {M_RESOLUTION,Control::Choice},{M_SSAA,Control::Choice},{M_IMAGE_FILTER,Control::Choice},
-+             {M_VERTEX,Control::Choice},{M_HIRES,Control::Choice},
++             {M_VERTEX,Control::Choice},{M_HIRES,Control::Choice},{M_SURFACE_FILTER,Control::Choice},
 +             {M_VSYNC,Control::Choice},{M_TOOLBAR,Control::Choice}};
 +    game.push_back({M_SPEED, Control::Choice});
 +    // Shader diagnostics remain available through environment overrides.
@@ -1035,7 +1054,7 @@ index feded39..7b246b3 100644
      float k2 = std::min({dp, w / w2, h / h2}), k1 = std::min({dp, w / w1, h / h1});
      bool two = k2 >= k1;
      float u = two ? k2 : k1;
-@@ -511,15 +926,15 @@ static MenuLayout menu_layout() {
+@@ -511,15 +945,15 @@ static MenuLayout menu_layout() {
      l.title_y = l.panel.y + (pad + title / 2) * u;
      float top = l.panel.y + (pad + title) * u;
      for (int c = 0; c < 2; ++c) {
@@ -1055,7 +1074,7 @@ index feded39..7b246b3 100644
          }
      }
      return l;
-@@ -527,8 +942,9 @@ static MenuLayout menu_layout() {
+@@ -527,8 +961,9 @@ static MenuLayout menu_layout() {
  
  // The parts of a row's control: a choice's segments, or a slider's minus, track and plus.
  static SDL_FRect control_area(const MenuLayout& l, const MenuRow& r) {
@@ -1067,7 +1086,7 @@ index feded39..7b246b3 100644
  }
  
  static SDL_FRect segment(const MenuLayout& l, const MenuRow& r, int i) {
-@@ -563,12 +979,211 @@ static void menu_quit(bool to_saves) {
+@@ -563,12 +998,212 @@ static void menu_quit(bool to_saves) {
  }
  
  // Enter, A, or a tap on the row's label: an action acts, and the rest move on a step.
@@ -1223,16 +1242,17 @@ index feded39..7b246b3 100644
 +#endif
 +}
 +
-+static void aspect_set(bool wide) {
-+    vdp1_widescreen(wide);
-+    g_settings.set("display","aspect",wide?"16:9":"4:3");host_settings_save();
++static void aspect_set(int index) {
++    const char* aspect=kAspects[index];
++    vdp1_widescreen(index!=0);
++    g_settings.set("display","aspect",aspect);host_settings_save();
 +#ifdef SF3_CONTROLLER_SUPPORT
 +    if(const char* root=std::getenv("SF3_CONTROLLER_DIR"))
-+        if(!settings_store(std::string(root)+"/aspect-ratio.ini",std::string("[display]\naspect = ")+(wide?"16:9":"4:3")+"\n"))
++        if(!settings_store(std::string(root)+"/aspect-ratio.ini",std::string("[display]\naspect = ")+aspect+"\n"))
 +            sat_note("Aspect ratio: could not save preference");
 +    vdp1_hd_collect(gpu_picture_active() && !sat_resuming());
 +    if(g_last)upload_frame(*g_last);
-+    sat_note("Aspect ratio: %s; expanded world view is experimental; game culling may leave edge gaps",wide?"16:9":"4:3");
++    sat_note("Aspect ratio: %s; expanded world view is experimental; game culling may leave edge gaps",aspect);
 +#endif
 +}
 +
@@ -1276,20 +1296,20 @@ index feded39..7b246b3 100644
 +    case M_REPLAY_SAVE: replay_action(false); break;
 +    case M_REPLAY_LOAD: replay_action(true); break;
 +    case M_CAPTURE: capture_issue(); break;
-+    case M_VERTEX: case M_HIRES: case M_SSAA: case M_IMAGE_FILTER: case M_FULLSCREEN: case M_TOOLBAR: case M_VSYNC: case M_PAD: case M_STYLE: case M_RESOLUTION: case M_ASPECT: case M_SPEED: case M_AA: case M_RAY: case M_AI_GRAPHICS: choose(id, choice_at(id) + 1); break;
++    case M_VERTEX: case M_HIRES: case M_SURFACE_FILTER: case M_SSAA: case M_IMAGE_FILTER: case M_FULLSCREEN: case M_TOOLBAR: case M_VSYNC: case M_PAD: case M_STYLE: case M_RESOLUTION: case M_ASPECT: case M_SPEED: case M_AA: case M_RAY: case M_AI_GRAPHICS: choose(id, choice_at(id) + 1); break;
      case M_SIZE: {
          int size = g_settings.number("touch", "size") + 10;
          pad_size_set(size > 200 ? 50 : size);
-@@ -580,7 +1195,7 @@ static void menu_activate(MenuId id) {
+@@ -580,7 +1215,7 @@ static void menu_activate(MenuId id) {
  
  // Left and right: a step along a choice or the slider, a switch set off or on.
  static void menu_adjust(MenuId id, int dir) {
 -    if (id == M_PAD || id == M_STYLE) choose(id, choice_at(id) + dir);
-+    if (id==M_VERTEX || id==M_HIRES || id==M_SSAA || id==M_IMAGE_FILTER || id==M_FULLSCREEN || id==M_TOOLBAR || id==M_VSYNC || id == M_PAD || id == M_STYLE || id==M_RESOLUTION || id==M_ASPECT || id==M_SPEED || id==M_AA || id==M_RAY || id==M_AI_GRAPHICS) choose(id, choice_at(id) + dir);
++    if (id==M_VERTEX || id==M_HIRES || id==M_SURFACE_FILTER || id==M_SSAA || id==M_IMAGE_FILTER || id==M_FULLSCREEN || id==M_TOOLBAR || id==M_VSYNC || id == M_PAD || id == M_STYLE || id==M_RESOLUTION || id==M_ASPECT || id==M_SPEED || id==M_AA || id==M_RAY || id==M_AI_GRAPHICS) choose(id, choice_at(id) + dir);
      else if (id == M_SIZE) pad_size_set(g_settings.number("touch", "size") + 10 * dir);
      else if (id == M_MENU_BUTTON) setting_change("menu_button", dir > 0 ? "true" : "false");
  }
-@@ -599,6 +1214,7 @@ static void menu_tap(float x, float y, SDL_FingerID finger) {
+@@ -599,6 +1234,7 @@ static void menu_tap(float x, float y, SDL_FingerID finger) {
          g_menu_at = (int)i;
          SDL_FRect a = control_area(l, r);
          if (r.control == Control::Choice && inside(a, x, y)) {
@@ -1297,7 +1317,7 @@ index feded39..7b246b3 100644
              for (int k = 0; k < choice_count(r.id); ++k)
                  if (inside(segment(l, r, k), x, y)) choose(r.id, k);
          } else if (r.control == Control::Slider && inside(a, x, y)) {
-@@ -656,13 +1272,25 @@ static void on_event(const SDL_Event& e) {
+@@ -656,13 +1292,25 @@ static void on_event(const SDL_Event& e) {
      case SDL_EVENT_GAMEPAD_REMOVED:
          pad_removed(e.gdevice.which);
          break;
@@ -1324,7 +1344,7 @@ index feded39..7b246b3 100644
          bool back = k == SDL_SCANCODE_AC_BACK || (k == SDL_SCANCODE_ESCAPE && !escape_is_a_button());
          if (!g_menu_open) {
              if (back && !e.key.repeat) menu_open();
-@@ -686,10 +1314,21 @@ static void on_event(const SDL_Event& e) {
+@@ -686,10 +1334,21 @@ static void on_event(const SDL_Event& e) {
          break;
      }
      case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -1348,7 +1368,7 @@ index feded39..7b246b3 100644
          }
          break;
      case SDL_EVENT_FINGER_DOWN:
-@@ -824,15 +1463,20 @@ static void draw_menu() {
+@@ -824,15 +1483,20 @@ static void draw_menu() {
      ui_text(l.panel.x + 20 * u, l.title_y, 26 * u, "Paused", text, true, UiAlign::Left);
      ui_text(l.panel.x + l.panel.w - 20 * u, l.title_y, 13 * u, "Back to resume", muted, false, UiAlign::Right);
      for (int c = 0; c < 2; ++c)
@@ -1371,7 +1391,7 @@ index feded39..7b246b3 100644
          SDL_FRect a = control_area(l, r);
          switch (r.control) {
          case Control::Action:
-@@ -841,6 +1485,12 @@ static void draw_menu() {
+@@ -841,6 +1505,12 @@ static void draw_menu() {
          case Control::Choice: {
              ui_fill_rounded(a, a.h / 2, well);
              int at = choice_at(r.id);
@@ -1384,7 +1404,7 @@ index feded39..7b246b3 100644
              for (int k = 0; k < choice_count(r.id); ++k) {
                  SDL_FRect s = segment(l, r, k);
                  if (k == at) ui_fill_rounded({s.x + 3 * u, s.y + 3 * u, s.w - 6 * u, s.h - 6 * u}, (s.h - 6 * u) / 2, accent);
-@@ -894,12 +1544,49 @@ static void draw_catching_up() {
+@@ -894,12 +1564,49 @@ static void draw_catching_up() {
  }
  
  // The last picture and what goes over it.
@@ -1397,7 +1417,7 @@ index feded39..7b246b3 100644
 +#ifdef SF3_CONTROLLER_SUPPORT
 +        wide=gpu_picture_active() && g_gpu_wide;
 +#endif
-+        const int aw=wide?16:4,ah=wide?9:3;
++        const int aw=wide?16:4,ah=wide?(choice_at(M_ASPECT)==1?10:9):3;
 +        int sw=g_out_w, sh=sw*ah/aw;
 +        if (sh>height) { sh=height; sw=sh*aw/ah; }
 +        int tv=bios_pal() ? std::max(256,g_last->h) : g_last->h;
@@ -1436,7 +1456,7 @@ index feded39..7b246b3 100644
      if (sat_resuming()) draw_catching_up();
      if (g_menu_open) draw_menu();
      else {
-@@ -912,15 +1599,16 @@ static void draw() {
+@@ -912,15 +1619,16 @@ static void draw() {
          ui_text(g_out_w / 2.0f, 44 * u, 17 * u, "Saving…", rgba(1, 1, 1, 0.95f), true);
      }
      SDL_SetRenderDrawBlendMode(g_ren, SDL_BLENDMODE_NONE);
@@ -1456,7 +1476,7 @@ index feded39..7b246b3 100644
      while (g_menu_open) {
          SDL_Event e;
          {
-@@ -931,38 +1619,98 @@ static void menu_loop() {
+@@ -931,38 +1639,98 @@ static void menu_loop() {
          HostCall in("SDL_Delay");
          SDL_Delay(16);
      }
@@ -1476,7 +1496,7 @@ index feded39..7b246b3 100644
 +#ifdef SF3_CONTROLLER_SUPPORT
 +    vdp1_hd_collect(gpu_picture_active() && !sat_resuming());
 +    if(gpu_picture_active()) {
-+        Frame expanded;g_gpu_wide=vdp1_widescreen() && vdp2_compose_wide(expanded,&f);
++        Frame expanded;g_gpu_wide=vdp1_widescreen() && vdp2_compose_wide(expanded,&f,choice_at(M_ASPECT)==1);
 +        const Frame& shown=g_gpu_wide?expanded:f;
 +        g_gpu_tex=g_gpu.render(shown,vdp1_render_scale());
 +        g_ai_tex=nullptr;
@@ -1576,7 +1596,7 @@ index feded39..7b246b3 100644
      events();
      if (g_menu_open) menu_loop();
  }
-@@ -973,12 +1721,20 @@ void host_present(const Frame& f) {
+@@ -973,12 +1741,20 @@ void host_present(const Frame& f) {
  }
  
  void host_pace(uint64_t now) {
@@ -1617,10 +1637,10 @@ index 80d7730..23f8231 100644
          base += t - due;
          return {};
 diff --git a/runtime/src/host/settings.cpp b/runtime/src/host/settings.cpp
-index 15eaa96..ffe6199 100644
+index 15eaa96..d51db44 100644
 --- a/runtime/src/host/settings.cpp
 +++ b/runtime/src/host/settings.cpp
-@@ -14,8 +14,28 @@ static const char kDefaults[] = R"(; saturn-recomp's settings, read when a game
+@@ -14,8 +14,30 @@ static const char kDefaults[] = R"(; saturn-recomp's settings, read when a game
  
  [display]
  fullscreen = false
@@ -1634,13 +1654,15 @@ index 15eaa96..ffe6199 100644
 +ssaa = off
 +; Guarded fractional projection for reviewed SFIII revisions, above native resolution.
 +vertex_precision = true
++; Interpolate supported map textures at enhanced GPU resolutions.
++surface_filter = false
 +; Sample supported opaque rotating backgrounds at the internal GPU resolution.
 +high_resolution_backgrounds = true
  ; the window is 320x240 times this
  scale = 3
 +; Render scale: 1 (original), 2, 4, 5 or 9 (2160 lines in a 240-line mode).
 +internal_scale = 1
-+; 16:9 expands supported world views; game culling at new edges is experimental.
++; 16:10 and 16:9 expand supported world views. 16:10 shows less of the culling margins.
 +aspect = 4:3
 +; Optional edge-aware 1080p presentation; original assets retain their detail.
 +hd = false
@@ -1649,14 +1671,14 @@ index 15eaa96..ffe6199 100644
  
  [audio]
  ; percent
-@@ -80,8 +100,11 @@ multitap = 0
+@@ -80,8 +102,11 @@ multitap = 0
  )";
  
  // The values a word may take, by key.
 -static const struct { const char* key; const char* values[3]; } kChoices[] = {
 -    {"controls", {"auto", "on", "off"}}, {"style", {"western", "japanese"}}};
 +static const struct { const char* key; const char* values[5]; } kChoices[] = {
-+    {"controls", {"auto", "on", "off"}}, {"style", {"western", "japanese"}}, {"internal_scale", {"1","2","4","5","9"}}, {"aspect", {"4:3","16:9"}},
++    {"controls", {"auto", "on", "off"}}, {"style", {"western", "japanese"}}, {"internal_scale", {"1","2","4","5","9"}}, {"aspect", {"4:3","16:9","16:10"}},
 +    {"ssaa", {"off","4x"}},
 +    {"ai_graphics", {"off","video","anime","general"}}, {"toolbar", {"auto","shown","hidden"}},
 +    {"image_filter", {"nearest","bilinear","integer_smooth","bicubic","lanczos"}}};
@@ -3455,7 +3477,7 @@ index 15c677f..55ec3b7 100644
          Pt r{step_to(b.x, cc.x, i, n), step_to(b.y, cc.y, i, n)};
          int v = c.textured ? (int)((int64_t)i * c.h / (n + 1)) : 0;
 diff --git a/runtime/src/video/vdp2.cpp b/runtime/src/video/vdp2.cpp
-index 4c8bcb1..cf0c226 100644
+index 4c8bcb1..84b16aa 100644
 --- a/runtime/src/video/vdp2.cpp
 +++ b/runtime/src/video/vdp2.cpp
 @@ -5,9 +5,10 @@
@@ -3909,13 +3931,13 @@ index 4c8bcb1..cf0c226 100644
 +static bool g_serial_composition=std::getenv("SF3_SERIAL_COMPOSITION")!=nullptr;
 +void vdp2_serial_composition(bool on) {g_serial_composition=on;}
 +
-+static void compose_frame(Frame& f,bool expand,const Frame* current=nullptr,bool reference_metadata=false) {
++static void compose_frame(Frame& f,bool expand,const Frame* current=nullptr,bool reference_metadata=false,bool compact=false) {
      uint16_t tvmd = reg(0x00);
      static const int kWidths[4] = {320, 352, 640, 704};
      int hreso = tvmd & 7;
      f.w = kWidths[hreso < 4 ? hreso : hreso & 1];
 +    f.native_w=f.w;f.origin_x=0;
-+    if(expand) {f.w=(f.w*4+2)/3;f.origin_x=(f.w-f.native_w)/2;}
++    if(expand) {f.w=compact?(f.w*6+2)/5:(f.w*4+2)/3;f.origin_x=(f.w-f.native_w)/2;}
      bool dd = (tvmd >> 6 & 3) == 3;              // double-density interlace
      f.h = vdp2_lines() * (dd ? 2 : 1);
 +    const int scale=vdp1_gpu_active() ? 1 : vdp1_render_scale();
@@ -4131,7 +4153,7 @@ index 4c8bcb1..cf0c226 100644
              uint32_t rgb = t.rgb;
              if (top >= 0 && t.cc && !windowed(cc_wctl, win, x)) {
                  uint32_t out = 0;
-@@ -504,11 +951,174 @@ void vdp2_compose(Frame& f) {
+@@ -504,11 +951,175 @@ void vdp2_compose(Frame& f) {
              if (t.offset) rgb = apply_offset(rgb, t.offset_b);
              // A shadow halves the top screen under it when SDCTL enables that screen (bit 5: the back screen).
              bool shaded = top == L_SPRITE ? t.shade
@@ -4279,6 +4301,7 @@ index 4c8bcb1..cf0c226 100644
 +static uint64_t g_cached_fields;
 +static uint64_t g_cache_version,g_wide_cache_version;
 +static Frame g_cached_wide;
++static bool g_cached_wide_compact;
 +uint64_t vdp2_cached_fields() {return g_cached_fields;}
 +void vdp2_compose(Frame& f) {
 +    // Normal GPU presentation is a pure function of these exact video inputs.
@@ -4297,13 +4320,13 @@ index 4c8bcb1..cf0c226 100644
 +    compose_frame(f,false);g_cached_frame=f;g_cache_previous.swap(g_cache_input);g_cache_valid=true;++g_cache_version;
 +}
 +void vdp2_compose_reference(Frame& f) {compose_frame(f,false,nullptr,true);}
-+bool vdp2_compose_wide(Frame& f,const Frame* current) {
++bool vdp2_compose_wide(Frame& f,const Frame* current,bool compact) {
 +    const bool same_current=g_cache_valid && current && current!=&f && current->origin_x==0
 +        && current->w==g_cached_frame.w && current->h==g_cached_frame.h
 +        && current->hd==g_cached_frame.hd && current->px==g_cached_frame.px;
-+    if(same_current && g_wide_cache_version==g_cache_version) {f=g_cached_wide;return f.origin_x>0;}
-+    compose_frame(f,true,current);
-+    if(same_current) {g_cached_wide=f;g_wide_cache_version=g_cache_version;}
++    if(same_current && g_wide_cache_version==g_cache_version && g_cached_wide_compact==compact) {f=g_cached_wide;return f.origin_x>0;}
++    compose_frame(f,true,current,false,compact);
++    if(same_current) {g_cached_wide=f;g_wide_cache_version=g_cache_version;g_cached_wide_compact=compact;}
 +    return f.origin_x>0;
  }
  
@@ -4376,7 +4399,7 @@ index 88d1642..617ad4d 100644
      if (uint8_t* p = area(a, off)) { mem_wr(p, off, v, size); return; }
      if (a < 0x05D00000u) { vdp1_fb_write(a & 0x3FFFF, v, size); return; }
 diff --git a/runtime/src/video/video.h b/runtime/src/video/video.h
-index ebaa466..f098b64 100644
+index ebaa466..3f120ad 100644
 --- a/runtime/src/video/video.h
 +++ b/runtime/src/video/video.h
 @@ -6,6 +6,7 @@
@@ -4434,7 +4457,7 @@ index ebaa466..f098b64 100644
 +void vdp2_compose_reference(Frame& out);             // diagnostic reference for GPU composition metadata
 +void vdp2_serial_composition(bool on);               // rows on this thread alone (SF3_SERIAL_COMPOSITION); else bands of rows on 4 threads
 +uint64_t vdp2_cached_fields();
-+bool vdp2_compose_wide(Frame& out,const Frame* current_native=nullptr); // reuse this field's native center when available
++bool vdp2_compose_wide(Frame& out,const Frame* current_native=nullptr,bool compact=false); // reuse this field's native center when available
  int vdp2_lines();                                    // 224, 240 or 256 (TVMD VRESO)
  
  void write_png(const std::string& path, const Frame& f);   // png.cpp

@@ -88,8 +88,29 @@ jobs:
             portable-v1-${{ matrix.target }}-${{ hashFiles('desktop/posix-dependencies.json') }}
       - name: Audit source selection
         run: python -B tools/check-source-package.py --tracked --out "$RUNNER_TEMP/source-check.json"
+      - name: Restore the published launcher covers
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, os, shutil, tarfile, urllib.request
+          from pathlib import Path
+          temp = Path(os.environ['RUNNER_TEMP'])
+          archive = temp / 'cover-source.tar.gz'
+          url = 'https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.4/SFIII-Native-0.9.4-linux-x86_64.tar.gz'
+          urllib.request.urlretrieve(url, archive)
+          with archive.open('rb') as stream:
+              assert hashlib.file_digest(stream, 'sha256').hexdigest() == 'f04fa33607ce29aada1cdab2dc14bd64f9bf9e2498a40411bd84b479d6682e8b'
+          covers = temp / 'sfiii-covers'
+          covers.mkdir()
+          with tarfile.open(archive, 'r:gz') as package:
+              for index in range(1, 5):
+                  name = f'scenario-{index}.png'
+                  with package.extractfile('SFIII Native/payload/launcher-covers/' + name) as source:
+                      with (covers / name).open('wb') as target:
+                          shutil.copyfileobj(source, target)
+          PY
       - name: Build self-contained candidate
-        run: python -B tools/package-posix.py --out "$RUNNER_TEMP/sfiii-package" --cache "$RUNNER_TEMP/sfiii-cache" --shaders "$RUNNER_TEMP/sfiii-shaders"
+        run: python -B tools/package-posix.py --out "$RUNNER_TEMP/sfiii-package" --cache "$RUNNER_TEMP/sfiii-cache" --shaders "$RUNNER_TEMP/sfiii-shaders" --covers "$RUNNER_TEMP/sfiii-covers"
       - name: Synthetic native validation
         shell: bash
         run: |

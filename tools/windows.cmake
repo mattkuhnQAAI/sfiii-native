@@ -27,6 +27,8 @@ if(SDL3_FOUND AND TARGET saturn_host)
     set(_sf3_formats spv)
   endif()
   file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/shaders")
+  configure_file("${CMAKE_CURRENT_LIST_DIR}/../profiles/surface-materials.txt"
+                 "${CMAKE_BINARY_DIR}/shaders/surface-materials.txt" COPYONLY)
   if(SF3_PRECOMPILED_SHADERS)
     foreach(_shader geometry hd-assets display-filter)
       foreach(_format IN LISTS _sf3_formats)

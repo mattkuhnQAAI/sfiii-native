@@ -17,13 +17,14 @@
 
 int main(int argc, char** argv) {
     if (argc < 3 || argc > 21) { std::fprintf(stderr, "usage: render_dump dump.bin output.png [--redraw] [--wide] [--hd] [--assets PACK] [--export-textures DIR] [--bench] [--raster-bench] [--require-replacements] [--require-characters] [--render-scale 1|2|4|5|9] [--gpu-scale 1|2|4|5|9] [--hires-backgrounds] [--ssaa]\n"); return 2; }
-    bool redraw=false, hd=false,wide=false;
+    bool redraw=false, hd=false,wide=false,compact=false;
     bool bench=false,raster_bench=false,require_replacements=false,require_characters=false,ssaa=false;
     int gpu_scale=1;
     std::string pack,export_textures;
     for(int i=3;i<argc;++i) {
         if(std::string(argv[i])=="--redraw") redraw=true;
         else if(std::string(argv[i])=="--wide") wide=true;
+        else if(std::string(argv[i])=="--wide-compact") wide=compact=true;
         else if(std::string(argv[i])=="--hires-backgrounds")vdp2_hires_backgrounds(true);
         else if(std::string(argv[i])=="--ssaa")ssaa=true;
         else if(std::string(argv[i])=="--hd") hd=true;
@@ -73,7 +74,7 @@ int main(int argc, char** argv) {
     vdp2_compose(frame);
     if(wide) {
         Frame expanded;
-        if(!vdp2_compose_wide(expanded,&frame)) {
+        if(!vdp2_compose_wide(expanded,&frame,compact)) {
             std::fprintf(stderr,"Widescreen unavailable for this fixture\n");return 19;
         }
         frame=std::move(expanded);

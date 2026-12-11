@@ -35,6 +35,48 @@ int main(int argc,char** argv) {
         std::printf("GPU %s: %s\n",gpu.backend(),gpu.adapter());
         unsigned cases=0;
         {
+            auto f=fixture(12,6);
+            auto wall=quad({0x801F,0xFC00},2,1,1,1,10,4);
+            wall.gpu_flags|=2u<<16;
+            wall.texture->fingerprint=123;
+            f.hd->quads.push_back(wall);
+            auto sprite=quad({0x83E0,0xFFFF},2,1,6,1,8,4);
+            sprite.gpu_flags|=2u<<16;
+            sprite.texture->fingerprint=456;
+            f.hd->quads.push_back(sprite);
+            f.hd->composition[2*12+5].mode=0x100;
+            constexpr int scale=4;
+            const auto off=rendered(gpu,f,scale);
+            const auto original_scale=rendered(gpu,f,1);
+            gpu.surface_materials({123});
+            const auto on=rendered(gpu,f,scale);
+            check(rendered(gpu,f,1).px==original_scale.px,"Surface filter leaves original scale intact");
+            unsigned blended=0;
+            for(int y=0;y<on.h;++y)for(int x=0;x<on.w;++x) {
+                const int i=y*on.w+x;
+                const auto nearest=off.px[i],smooth=on.px[i];
+                if(nearest==0x112233 || nearest==0x00FF00 || nearest==0xFFFFFF)
+                    check(smooth==nearest,"Surface filter preserves clear pixels, sprites and HUD");
+                else if(smooth!=nearest) {
+                    check((smooth&0xFF0000) && (smooth&0xFF) && !(smooth&0xFF00),"Surface filter mixes only wall texels");
+                    ++blended;
+                }
+            }
+            check(blended>0,"Surface filter interpolates the approved material");
+            gpu.surface_filter(false);
+            check(rendered(gpu,f,scale).px==off.px,"Filter toggle invalidates the cached filtered frame");
+            wall.texture->h=2;
+            wall.texture->raw={0,0x801F,0x801F,0xFC00};
+            const auto masked=rendered(gpu,f,scale);
+            gpu.surface_filter(true);
+            const auto masked_filtered=rendered(gpu,f,scale);
+            check(masked_filtered.px!=masked.px,"Opaque texels still interpolate in a masked surface");
+            for(size_t i=0;i<masked.px.size();++i)
+                if(masked.px[i]==0x112233)check(masked_filtered.px[i]==0x112233,"Masked filtering preserves coverage and HUD");
+            gpu.surface_materials({});
+            ++cases;
+        }
+        {
             auto f=fixture(8,4);f.origin_x=2;f.native_w=4;
             auto q=quad({0x801F},1,1,-2,0,5,3);q.gpu_flags|=(2u<<16)|0x1000000u;
             f.hd->quads.push_back(q);f.hd->palette_composition.resize(f.px.size());

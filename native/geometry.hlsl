@@ -8,6 +8,24 @@ uint S(uint at){return scene.Load(at*4);}
 uint T(uint at){return textures.Load(at*4);}
 struct Input {float4 color:TEXCOORD0;float2 uv:TEXCOORD1;float4 position:SV_Position;};
 float2 vertex_at(uint q,uint at){return asfloat(uint2(S(q+at),S(q+at+1)));}
+uint3 rgb555(uint raw){return uint3(raw&31,(raw>>5)&31,(raw>>10)&31);}
+float3 texel_rgb(uint raw) {
+    uint3 rgb=rgb555(raw);
+    return float3((rgb<<3)|(rgb>>2));
+}
+float3 surface_texel(uint at,uint nearest) {
+    uint raw=T(at);
+    return texel_rgb((raw&0x8000)?raw:nearest);
+}
+float3 surface_sample(uint base,uint w,uint h,float2 uv,uint nearest) {
+    float2 texel_position=clamp(uv*float2(w,h)-.5,0,float2(w-1,h-1));
+    uint2 lo=uint2(texel_position),hi=min(lo+1,uint2(w-1,h-1));
+    // Preserve the nearest sample's coverage; a transparent texel or end
+    // marker beside a diagonal mask cannot add color or change ownership.
+    float3 top=lerp(surface_texel(base+lo.y*w+lo.x,nearest),surface_texel(base+lo.y*w+hi.x,nearest),frac(texel_position.x));
+    float3 bottom=lerp(surface_texel(base+hi.y*w+lo.x,nearest),surface_texel(base+hi.y*w+hi.x,nearest),frac(texel_position.x));
+    return lerp(top,bottom,frac(texel_position.y));
+}
 bool sample_quad(uint q,float2 p,int2 cell,out uint color) {
     color=0;uint flags=S(q+25);if(flags==0xFFFFFFFF)return false;
     if((flags&0x1000000) && (S(q+34)==0 || (cell.x>=0 && cell.x<int(S(q+35)))))return false;
@@ -41,18 +59,23 @@ bool sample_quad(uint q,float2 p,int2 cell,out uint color) {
     if(raw&0x2000000)return false;
     if(raw==0 && !(flags&0x40))return false;
     if(raw==0){color=0x1000000;return true;} // SPD clears the previous sprite dot.
-    int3 rgb=int3(raw&31,(raw>>5)&31,(raw>>10)&31);
+    int3 rgb=int3(rgb555(raw)),shade=0;
     if(flags&4) {
         float3 ga=float3(asfloat(S(q+8)),asfloat(S(q+9)),asfloat(S(q+10)))/8+16;
         float3 gb=float3(asfloat(S(q+11)),asfloat(S(q+12)),asfloat(S(q+13)))/8+16;
         float3 gc=float3(asfloat(S(q+14)),asfloat(S(q+15)),asfloat(S(q+16)))/8+16;
         float3 gd=float3(asfloat(S(q+17)),asfloat(S(q+18)),asfloat(S(q+19)))/8+16;
         int3 top=int3(ga)+int3((gb-ga)*uv.x),bottom=int3(gd)+int3((gc-gd)*uv.x);
-        rgb=clamp(rgb+top+int3((bottom-top)*uv.y)-16,0,31);
+        shade=top+int3((bottom-top)*uv.y)-16;
+        rgb=clamp(rgb+shade,0,31);
     }
     // VDP2 palette entries expand five-bit channels with zero low bits;
     // direct-colour GPU sprites use the existing full-range expansion.
     uint3 bytes=(uint3(rgb)<<3)|((flags&0x1000000)?uint3(0,0,0):(uint3(rgb)>>2));
+    if(S(q+36) && (raw&0x8000)) {
+        float2 source=float2(S(q+20)?1-uv.x:uv.x,S(q+21)?1-uv.y:uv.y);
+        bytes=uint3(clamp(surface_sample(base,w,h,source,raw)+shade*(255.0/31.0),0,255)+.5);
+    }
     color=bytes.r<<16|bytes.g<<8|bytes.b;return true;
 }
 float4 output_color(uint rgb){return float4(float3((rgb>>16)&255,(rgb>>8)&255,rgb&255)/255,1);}

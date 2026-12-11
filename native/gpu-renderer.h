@@ -3,7 +3,9 @@
 #include "video.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
+#include <filesystem>
 #include <string>
+#include <unordered_set>
 namespace sf3 {
 class GpuRenderer {
     SDL_GPUDevice* device_=nullptr;
@@ -19,12 +21,23 @@ class GpuRenderer {
     int sample_axis_=1,active_sample_axis_=1;
     int width_=0,height_=0;
     std::vector<uint32_t> last_scene_,last_textures_;
+    std::unordered_set<uint64_t> surface_materials_;
+    bool surface_filter_=true;
     uint64_t submissions_=0,cache_hits_=0;
     bool upload(const std::vector<uint32_t>&,const std::vector<uint32_t>&);
 public:
     SDL_Renderer* create_renderer(SDL_Window*);
     bool initialize(SDL_Renderer*,const std::string& shader_dir);
     SDL_Texture* render(const Frame&,int scale);
+    bool load_surface_materials(const std::filesystem::path& file);
+    bool has_surface_materials()const{return !surface_materials_.empty();}
+    void surface_filter(bool enabled) {
+        if(surface_filter_!=enabled){surface_filter_=enabled;last_scene_.clear();}
+    }
+    void surface_materials(std::unordered_set<uint64_t> materials) {
+        surface_materials_=std::move(materials);
+        last_scene_.clear();
+    }
     void supersampling(int axis) {axis=axis==2?2:1;if(sample_axis_!=axis){sample_axis_=axis;resolved_valid_=false;last_scene_.clear();}}
     int supersampling()const{return sample_axis_;}
     int active_supersampling()const{return active_sample_axis_;}

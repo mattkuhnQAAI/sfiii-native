@@ -77,7 +77,17 @@ bool GpuRenderer::initialize(SDL_Renderer* renderer,const std::string& dir) {
     white_=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STATIC,1,1);
     if(!state_ || !white_){release();return false;}
     const uint32_t white=0xFFFFFFFF;SDL_UpdateTexture(white_,nullptr,&white,4);SDL_SetTextureBlendMode(white_,SDL_BLENDMODE_NONE);
+    if(const char* path=SDL_getenv("SF3_SURFACE_MATERIALS"))
+        load_surface_materials(std::filesystem::u8path(path));
     return true;
+}
+bool GpuRenderer::load_surface_materials(const std::filesystem::path& file) {
+    std::ifstream list(file);
+    std::unordered_set<uint64_t> materials;
+    uint64_t fingerprint;
+    while(list>>std::hex>>fingerprint)materials.insert(fingerprint);
+    surface_materials((list.eof() && !list.bad())?std::move(materials):std::unordered_set<uint64_t>{});
+    return has_surface_materials();
 }
 SDL_Texture* GpuRenderer::render(const Frame& f,int scale) {
     if(!ready() || (scale!=1 && scale!=2 && scale!=4 && scale!=5 && scale!=9) || f.w<1 || f.h<1 || f.w>1024 || f.h>512 || f.px.size()!=size_t(f.w)*f.h)return nullptr;
@@ -157,6 +167,10 @@ SDL_Texture* GpuRenderer::render(const Frame& f,int scale) {
         }
         std::memcpy(data.data()+at,xy,32);std::memcpy(data.data()+at+8,q.shade,48);
         data[at+20]=q.hflip;data[at+21]=q.vflip;data[at+22]=it->second;data[at+23]=q.texture->w;data[at+24]=q.texture->h;data[at+25]=q.gpu_flags;
+        // Distorted sprites also draw characters and UI; require a map material
+        // match and direct color before allowing the shader to interpolate.
+        data[at+36]=surface_filter_ && scale>1 && ((q.gpu_flags>>16)&15)==2 &&
+                    !(q.gpu_flags&0x1000043u) && surface_materials_.count(q.texture->fingerprint);
         for(int k=0;k<6;++k)data[at+26+k]=uint32_t(q.clip[k]);
         if(f.origin_x) {
             if(q.clip[0]>=f.native_w-1) {data[at+32]=uint32_t(-f.origin_x);data[at+26]=f.w-f.origin_x-1;}
@@ -253,3 +267,4 @@ bool GpuRenderer::wait(){return device_ && SDL_WaitForGPUIdle(device_);}
 void GpuRenderer::release(){if(renderer_)SDL_FlushRenderer(renderer_);if(state_)SDL_DestroyGPURenderState(state_);if(white_)SDL_DestroyTexture(white_);if(output_)SDL_DestroyTexture(output_);if(filtered_)SDL_DestroyTexture(filtered_);if(resolved_)SDL_DestroyTexture(resolved_);if(device_){if(scene_)SDL_ReleaseGPUBuffer(device_,scene_);if(textures_)SDL_ReleaseGPUBuffer(device_,textures_);if(shader_)SDL_ReleaseGPUShader(device_,shader_);if(transfer_)SDL_ReleaseGPUTransferBuffer(device_,transfer_);}transfer_=nullptr;transfer_capacity_=0;state_=nullptr;white_=output_=filtered_=resolved_=nullptr;filtered_valid_=resolved_valid_=false;scene_=textures_=nullptr;shader_=nullptr;width_=height_=0;last_scene_.clear();last_textures_.clear();submissions_=cache_hits_=0;active_sample_axis_=1;}
 void GpuRenderer::destroy_device(){if(device_)SDL_DestroyGPUDevice(device_);device_=nullptr;}
 }
+#include <fstream>

@@ -32,6 +32,7 @@
 !/native/
 !/profiles/
 /profiles/*
+!/profiles/surface-materials.txt
 !/profiles/usa-v1.001.json
 !/profiles/scenario1-v25_1.json
 !/profiles/scenario2-v24.json

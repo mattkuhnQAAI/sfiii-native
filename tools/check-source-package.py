@@ -33,7 +33,7 @@ def main():
             failures.append([name, 'not in publication source directories'])
         if path.parts[0] in {'native','tools'} and path.suffix.lower() not in SOURCE_SUFFIXES and path.name != 'CMakeLists.txt':
             failures.append([name,'not a source file'])
-        if path.parts[0] == 'profiles' and name not in {'profiles/scenario3-jp-v1_001.json','profiles/usa-v1.001.json','profiles/scenario1-v25_1.json','profiles/scenario2-v24.json','profiles/scenario3-v25_1.json','profiles/scenario3-v25_1-clean-049666dd.json','profiles/scenario2-v25_1-upgrade.json','profiles/scenario2-supplied-v1003.json','profiles/scenario2-v25_1-v1_003.json','profiles/scenario2-v25_1-v2_000.json','profiles/scenario3-v25_1-redump.json','profiles/scenario1-v25_1-addons.json','profiles/scenario2-v25_1-addons-v1_003.json','profiles/scenario2-v25_1-addons-v2_000.json','profiles/scenario3-v25_1-addons-redump.json'}:
+        if path.parts[0] == 'profiles' and name not in {'profiles/surface-materials.txt','profiles/scenario3-jp-v1_001.json','profiles/usa-v1.001.json','profiles/scenario1-v25_1.json','profiles/scenario2-v24.json','profiles/scenario3-v25_1.json','profiles/scenario3-v25_1-clean-049666dd.json','profiles/scenario2-v25_1-upgrade.json','profiles/scenario2-supplied-v1003.json','profiles/scenario2-v25_1-v1_003.json','profiles/scenario2-v25_1-v2_000.json','profiles/scenario3-v25_1-redump.json','profiles/scenario1-v25_1-addons.json','profiles/scenario2-v25_1-addons-v1_003.json','profiles/scenario2-v25_1-addons-v2_000.json','profiles/scenario3-v25_1-addons-redump.json'}:
             failures.append([name,'unreviewed generation profile'])
         if path.parts[0] == 'desktop' and name not in {'desktop/dependencies.json','desktop/posix-dependencies.json','desktop/launcher.manifest'} and path.suffix not in {'.py','.cs'}:
             failures.append([name,'not desktop application source'])
@@ -43,6 +43,10 @@ def main():
             failures.append([name, 'game/build/debug artifact path'])
         # With --tracked inspect the exact index blob, not a potentially different working file.
         data = subprocess.check_output(['git','show',':'+name],cwd=ROOT) if a.tracked else (ROOT/path).read_bytes()
+        if name == 'profiles/surface-materials.txt':
+            keys = data.splitlines()
+            if not keys or keys != sorted(set(keys)) or any(not re.fullmatch(rb'[0-9a-f]{16}', key) for key in keys):
+                failures.append([name, 'invalid surface fingerprint metadata'])
         if b'\0' in data:
             failures.append([name, 'binary file'])
         if len(data) > 2_000_000:

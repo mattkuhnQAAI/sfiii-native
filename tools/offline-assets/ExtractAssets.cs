@@ -20,7 +20,49 @@ internal static class ExtractAssets {
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
+    static HashSet<int> ArchitecturalTextures(MPD_File map) {
+        var surfaces=new HashSet<int>();
+        if(!map.ModelCollections.TryGetValue(MPD_CollectionType.Primary,out var collection))return surfaces;
+        foreach(var model in collection.Models)
+            foreach(var lod in model.ModelLoDs) {
+                if(lod?.Faces==null || lod.Vertices==null || lod.Vertices.Length<4)continue;
+                var vertices=lod.Vertices.ToArray();
+                float width=vertices.Max(p=>p.X.Float)-vertices.Min(p=>p.X.Float);
+                float height=vertices.Max(p=>p.Y.Float)-vertices.Min(p=>p.Y.Float);
+                float depth=vertices.Max(p=>p.Z.Float)-vertices.Min(p=>p.Z.Float);
+                // Skip furniture and small props. Rooms can be open walls
+                // or wide planar models with little or no vertical extent.
+                if(Math.Max(width,depth)<64 || Math.Max(Math.Min(width,depth),height)<48)continue;
+                foreach(var face in lod.Faces) {
+                    var attr=face.Attributes;
+                    if(attr==null || !attr.UseTexture || attr.Mode_MESHon)continue;
+                    var normal=face.Normal;
+                    float y=Math.Abs(normal.Y.Float);
+                    float lateral=Math.Max(Math.Abs(normal.X.Float),Math.Abs(normal.Z.Float));
+                    var points=face.VertexIndices.Where(i=>i>=0 && i<vertices.Length).Select(i=>vertices[i]).ToArray();
+                    if(points.Length<3)continue;
+                    float spanX=points.Max(p=>p.X.Float)-points.Min(p=>p.X.Float);
+                    float spanY=points.Max(p=>p.Y.Float)-points.Min(p=>p.Y.Float);
+                    float spanZ=points.Max(p=>p.Z.Float)-points.Min(p=>p.Z.Float);
+                    bool wall=lateral>=0.5f && y<=lateral*0.25f && spanY>=24 && Math.Max(spanX,spanZ)>=24;
+                    bool floor=y>=0.5f && lateral<=y*0.25f && Math.Min(spanX,spanZ)>=24;
+                    if(wall || floor)surfaces.Add(attr.TextureNo);
+                }
+            }
+        return surfaces;
+    }
+
     static int Main(string[] args) {
+        if(args.Length==5 && args[0]=="--map-batch") {
+            var files=Directory.EnumerateFiles(Path.GetFullPath(args[2]),"*",SearchOption.TopDirectoryOnly)
+                .Where(file=>Path.GetExtension(file).Equals(".mpd",StringComparison.OrdinalIgnoreCase)).Order().ToArray();
+            var batchStore=Path.GetFullPath(args[3]);var receipts=Path.GetFullPath(args[4]);
+            int failed=0;
+            foreach(var file in files) {
+                if(Main([args[1],file,batchStore,Path.Combine(receipts,Path.GetFileName(file)+".json")])!=0)failed++;
+            }
+            return files.Length>0 && failed<files.Length?0:1;
+        }
         if(args.Length != 4) { Console.Error.WriteLine("extract-assets SCENARIO FILE ASSET_STORE RECEIPT");return 2; }
         var input=Path.GetFullPath(args[1]);var store=Path.GetFullPath(args[2]);
         var receipt=Path.GetFullPath(args[3]);
@@ -31,7 +73,7 @@ internal static class ExtractAssets {
         var seen=new HashSet<ITextureData>(ReferenceEqualityComparer.Instance);
         string status="unsupported";string? error=null;string? decoder=null;
         var bytes=File.ReadAllBytes(input);
-        void Emit(ITextureData? texture,string location,string category,bool tileable=false) {
+        void Emit(ITextureData? texture,string location,string category,bool tileable=false,bool architecture=false) {
             if(texture==null || !seen.Add(texture))return;
             try {
                 int w=texture.Width,h=texture.Height;
@@ -56,7 +98,7 @@ internal static class ExtractAssets {
                     pixel_format=texture.PixelFormat.ToString(),original=raw,tileable };
                 File.WriteAllText(Path.Combine(directory,"asset.json"),JsonSerializer.Serialize(asset,Json));
                 images.Add(new { id,width=w,height=h,original_sha256=pixelHash,opaque,category,location,
-                    pixel_format=texture.PixelFormat.ToString(),tileable });
+                    pixel_format=texture.PixelFormat.ToString(),tileable,architecture });
             } catch(Exception ex) {warnings.Add(location+": "+ex.Message);}
         }
         void Sprites(CHR_File chr,string prefix) {
@@ -87,10 +129,13 @@ internal static class ExtractAssets {
                 using var file=FileUtils.CreateFile(new ByteData(new ByteArray(bytes)),type.Value,contexts,scenario);
                 if(file is MPD_File mpd) {
                     var surfaceIds=mpd.SurfaceModelChunk?.TileTextureRowTable?.SelectMany(x=>x.GetRowCopy()).Select(x=>x&255).ToHashSet()??[];
+                    var architectureIds=new HashSet<int>();
+                    try {architectureIds=ArchitecturalTextures(mpd);} catch(Exception ex) {warnings.Add("Architectural textures: "+ex.Message);}
                     foreach(var chunk in mpd.TextureChunks??[])if(chunk?.TextureTable!=null)
                         foreach(var texture in chunk.TextureTable)
                             Emit(texture,$"chunk-{chunk.ChunkIndex}/{chunk.Collection}/texture-{texture.ID}","world",
-                                chunk.Collection==MPD_CollectionType.Primary && surfaceIds.Contains(texture.ID));
+                                chunk.Collection==MPD_CollectionType.Primary && surfaceIds.Contains(texture.ID),
+                                chunk.Collection==MPD_CollectionType.Primary && architectureIds.Contains(texture.ID));
                     if(mpd.Animations!=null)foreach(var animation in mpd.Animations)
                         foreach(var frame in animation.AnimationFrameTable)
                             Emit(frame,$"animation-{animation.ID}/texture-{frame.ID}/frame-{frame.Frame}","world",surfaceIds.Contains(frame.ID));

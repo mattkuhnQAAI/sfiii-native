@@ -469,6 +469,19 @@ TEST(widescreen_rotation_floor_extends_viewport_windows_but_preserves_masks_and_
         CHECK_EQ(at(0,7),0);CHECK_EQ(at(wide.w-1,216),0);
         for(int y=0;y<native.h;++y)for(int x=0;x<native.w;++x)
             CHECK_EQ(at(x+wide.origin_x,y),native.px[y*native.w+x]);
+        Frame compact,again;
+        CHECK_EQ(vdp2_compose_wide(compact,&native,true),true);
+        CHECK_EQ(compact.w,(width*6+2)/5);
+        CHECK_EQ(compact.origin_x,(compact.w-width)/2);
+        const int margin=wide.origin_x-compact.origin_x;
+        for(int y=0;y<native.h;++y)for(int x=0;x<compact.w;++x)
+            CHECK_EQ(compact.px[y*compact.w+x],at(x+margin,y));
+        CHECK_EQ(vdp2_compose_wide(again,&native),true);
+        CHECK_EQ(again.w,wide.w);
+        CHECK_EQ(again.px==wide.px,true);
+        CHECK_EQ(vdp2_compose_wide(again,&native,true),true);
+        CHECK_EQ(again.w,compact.w);
+        CHECK_EQ(again.px==compact.px,true);
         // A partial mask must not be interpreted as the viewport, including per-line masks.
         if(line)mem_wr(g_vdp2_vram,0x30002+100*4,(width-5)*2,2);
         else reg16(b+4,(width-5)*2);

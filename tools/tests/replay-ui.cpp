@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
     { std::ofstream f(g_cfg.record_input); f << "100:START,110:,700:A,"; }
     if (!host_open()) return 3;
     if(vdp1_render_scale()!=5 || g_settings.number("display","internal_scale")!=5)return 68;
-    aspect_set(false);
+    aspect_set(0);
     resolution_set(1); // Start repeatably; fixture preferences may be retained.
     State state;
     uint64_t line = 0, frame = 600;
@@ -183,19 +183,31 @@ int main(int argc, char** argv) {
     click(3);
     if (!g_menu_open) return 6;
     auto layout = menu_layout();
-    for(auto id:{M_FULLSCREEN,M_TOOLBAR,M_VSYNC,M_IMAGE_FILTER,M_SSAA})
+    for(auto id:{M_FULLSCREEN,M_TOOLBAR,M_VSYNC,M_IMAGE_FILTER,M_SSAA,M_SURFACE_FILTER})
         if(std::none_of(layout.rows.begin(),layout.rows.end(),[&](const MenuRow& row){return row.id==id;}))return 91;
+    if(choice_at(M_SURFACE_FILTER)!=0)return 106;
+    menu_adjust(M_SURFACE_FILTER,1);
+    load_settings(g_cfg.settings);
+    if(choice_at(M_SURFACE_FILTER)!=1 || picture.px!=initial_pixels)return 107;
+    menu_activate(M_SURFACE_FILTER);
+    load_settings(g_cfg.settings);
+    if(choice_at(M_SURFACE_FILTER)!=0)return 108;
     bool save=false, load=false, has_capture=false;
     for (auto& row : layout.rows) { save |= row.id==M_REPLAY_SAVE; load |= row.id==M_REPLAY_LOAD; has_capture |= row.id==M_CAPTURE; }
     if (!save || !load || !has_capture) return 7;
     auto resolution_row=std::find_if(layout.rows.begin(),layout.rows.end(),[](const MenuRow& r){return r.id==M_RESOLUTION;});
     if(resolution_row==layout.rows.end() || resolution_row->control!=Control::Choice)return 27;
     auto aspect_row=std::find_if(layout.rows.begin(),layout.rows.end(),[](const MenuRow& r){return r.id==M_ASPECT;});
-    if(aspect_row==layout.rows.end() || aspect_row->control!=Control::Choice || choice_count(M_ASPECT)!=2)return 36;
-    menu_adjust(M_ASPECT,1);if(!vdp1_widescreen() || choice_at(M_ASPECT)!=1 || picture.px!=initial_pixels)return 37;
+    if(aspect_row==layout.rows.end() || aspect_row->control!=Control::Choice || choice_count(M_ASPECT)!=3)return 36;
+    menu_adjust(M_ASPECT,1);if(!vdp1_widescreen() || choice_at(M_ASPECT)!=1 ||
+        g_settings.get("display","aspect")!="16:10" || picture.px!=initial_pixels)return 37;
     load_settings(g_cfg.settings);if(!vdp1_widescreen())return 38;
+    menu_adjust(M_ASPECT,1);
+    load_settings(g_cfg.settings);
+    if(choice_at(M_ASPECT)!=2 || g_settings.get("display","aspect")!="16:9" ||
+       !vdp1_widescreen() || picture.px!=initial_pixels)return 109;
     resolution_set(1);if(g_gpu_active && !vdp1_gpu_active())return 39;
-    aspect_set(false);if(vdp1_widescreen() || vdp1_gpu_active())return 40;
+    menu_adjust(M_ASPECT,1);if(choice_at(M_ASPECT)!=0 || vdp1_widescreen() || vdp1_gpu_active())return 40;
     resolution_set(2);
     for(const auto& row:layout.rows)if(std::string(menu_label(row.id)).find("HD")!=std::string::npos)return 28;
     menu_adjust(M_RESOLUTION,1);if(vdp1_render_scale()!=5)return 29;
