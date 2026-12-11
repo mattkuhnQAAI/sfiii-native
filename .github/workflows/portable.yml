@@ -99,7 +99,7 @@ jobs:
           url = 'https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.4/SFIII-Native-0.9.4-linux-x86_64.tar.gz'
           urllib.request.urlretrieve(url, archive)
           with archive.open('rb') as stream:
-              assert hashlib.file_digest(stream, 'sha256').hexdigest() == 'f04fa33607ce29aada1cdab2dc14bd64f9bf9e2498a40411bd84b479d6682e8b'
+              assert hashlib.file_digest(stream, 'sha256').hexdigest() == 'e19948a7e29735c87ea71e5e9e282a189b04c309bfd175fde97a538a30e47e1f'
           covers = temp / 'sfiii-covers'
           covers.mkdir()
           with tarfile.open(archive, 'r:gz') as package:
