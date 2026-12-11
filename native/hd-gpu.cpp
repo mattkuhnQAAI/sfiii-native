@@ -144,12 +144,12 @@ bool HdGpu::initialize(SDL_Renderer* renderer,const HdAssets& assets,const std::
     si.format=code.format;si.stage=SDL_GPU_SHADERSTAGE_FRAGMENT;si.num_samplers=1;si.num_storage_buffers=2;
     shader_=SDL_CreateGPUShader(device_,&si);if(!shader_) return false;
     SDL_GPUBufferCreateInfo bi{};bi.usage=SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;bi.size=scene_bytes;
-    scene_=SDL_CreateGPUBuffer(device_,&bi);if(!scene_) return false;
+    scene_=SDL_CreateGPUBuffer(device_,&bi);if(!scene_){release();return false;}
     pack_=&assets;resident_valid_=false;
-    if(!prepare_art(assets,{})) return false;
+    if(!prepare_art(assets,{})){release();return false;}
     white_=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STATIC,1,1);
     output_=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,1440,1080);
-    if(!white_ || !output_) return false;
+    if(!white_ || !output_){release();return false;}
     uint32_t white=0xFFFFFFFF;SDL_UpdateTexture(white_,nullptr,&white,4);
     SDL_SetTextureBlendMode(white_,SDL_BLENDMODE_NONE);SDL_SetTextureBlendMode(output_,SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(output_,SDL_SCALEMODE_LINEAR);

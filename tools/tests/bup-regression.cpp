@@ -34,6 +34,28 @@ struct BackupFixture {
 };
 }
 
+TEST(rewriting_an_existing_backup_file_replaces_prior_contents) {
+    BackupFixture f;
+    f.prepare("A",4,1);CHECK_EQ(f.call(4,0,f.dir,f.data),0);
+    CHECK_EQ(std::filesystem::exists(f.folder/"backup.bin"),true);
+    f.prepare("A",4,50);CHECK_EQ(f.call(4,0,f.dir,f.data),0);
+    f.reload();f.prepare("A",0,0);CHECK_EQ(f.call(5,0),0);
+    for(unsigned i=0;i<4;++i) CHECK_EQ(ld8(f.out+i),uint8_t(50+i));
+}
+
+TEST(format_clears_device_records_and_persists_empty_image) {
+    BackupFixture f;
+    f.prepare("A",4,9);CHECK_EQ(f.call(4,0,f.dir,f.data),0);
+    f.prepare("B",4,11);CHECK_EQ(f.call(4,1,f.dir,f.data),0);
+    CHECK_EQ(f.call(2,0),0);
+    f.prepare("A",0,0);CHECK_EQ(f.call(5,0),5);
+    f.prepare("B",0,0);CHECK_EQ(f.call(5,1),0);
+    for(unsigned i=0;i<4;++i) CHECK_EQ(ld8(f.out+i),uint8_t(11+i));
+    f.reload();
+    f.prepare("A",0,0);CHECK_EQ(f.call(5,0),5);
+    f.prepare("B",0,0);CHECK_EQ(f.call(5,1),0);
+}
+
 TEST(full_internal_memory_rejects_new_and_growing_saves_without_losing_old_data) {
     BackupFixture f;
     f.prepare("A",12904,3);CHECK_EQ(f.call(4,0,f.dir,f.data),0);

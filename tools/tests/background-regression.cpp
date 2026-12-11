@@ -124,6 +124,36 @@ TEST(line_scroll_and_zoom_follow_enabled_table_fields_intervals_and_both_backgro
     }
 }
 
+TEST(line_scroll_sign_extends_negative_table_fields) {
+    vdp1_init();vdp1_gpu_available(false);vdp1_render_scale(1);vdp1_hd_collect(false);
+    for(int screen:{0,1}) {
+        std::memset(g_vdp2_regs,0,sizeof g_vdp2_regs);std::memset(g_vdp2_vram,0,sizeof g_vdp2_vram);
+        reg16(0,0x8000);reg16(0x20,0x101<<screen);reg16(0x28,0x32<<(screen*8));
+        reg16(0xF8,1<<(screen*8));const unsigned base=0x70+screen*16;
+        reg16(base,1);reg16(base+2,0x8000);reg16(base+4,3);reg16(base+6,0x8000);
+        reg16(base+8,1);reg16(base+12,1);
+        for(unsigned y=0;y<224;++y)for(unsigned x=0;x<512;++x)
+            mem_wr(g_vdp2_vram,(y*512+x)*2,0x8000|(x&31)|((y&31)<<5),2);
+        // sx, sy and dx every line. Without sign-extend the negative fields wrap huge.
+        reg16(0x9A,0x0E<<(screen*8));
+        reg16(0xA0+screen*4,3);reg16(0xA2+screen*4,0x8000);
+        unsigned address=0x70000;
+        for(int group=0;group<225;++group) {
+            vr32(address,0x07FF0000);address+=4; // 19-bit -256
+            vr32(address,0x07FE0000);address+=4; // 19-bit -512
+            vr32(address,0x00078000);address+=4; // 11-bit -128
+            (void)group;
+        }
+        Frame f;vdp2_compose(f);
+        for(int y:{0,1,2,7,15})for(int x:{0,1,7,13}) {
+            // Match the compositor's uint32_t scroll cast before the pixel sample.
+            const int sx=int((uint32_t((384-256)+x*-128))>>8);
+            const int sy=1;
+            CHECK_EQ(f.px[y*f.w+x],uint32_t((sx&31)*8)<<16|uint32_t((sy&31)*8)<<8);
+        }
+    }
+}
+
 TEST(extended_colour_calculation_obeys_layer_format_line_insertion_and_mode_limits) {
     vdp1_init();vdp1_gpu_available(false);vdp1_render_scale(1);vdp1_hd_collect(false);
     rotation_bitmap();reg16(0x20,0x13);reg16(0x28,0x1212);reg16(0x3C,0x21);
