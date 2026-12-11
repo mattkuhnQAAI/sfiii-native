@@ -75,12 +75,15 @@ class ImageScaler {
         return !overlay || (SDL_SetTextureScaleMode(overlay,mode) && SDL_RenderTexture(renderer,overlay,nullptr,&destination));
     }
 public:
-    void release() {
+    void release_integer() {
         if(intermediate_)SDL_DestroyTexture(intermediate_);intermediate_=nullptr;width_=height_=0;
+    }
+    void release_advanced() {
         for(auto** texture:{&composed_,&horizontal_,&filtered_}) {if(*texture)SDL_DestroyTexture(*texture);*texture=nullptr;}
         if(state_)SDL_DestroyGPURenderState(state_);state_=nullptr;
         if(shader_)SDL_ReleaseGPUShader(device_,shader_);shader_=nullptr;device_=nullptr;gpu_renderer_=nullptr;
     }
+    void release() {release_integer();release_advanced();}
     int intermediate_width() const {return width_;}
     int intermediate_height() const {return height_;}
     bool advanced_active() const {return advanced_active_;}
@@ -90,22 +93,24 @@ public:
             return SDL_SetError("Invalid presentation dimensions");
         advanced_active_=false;
         if(filter==ImageFilter::Bicubic || filter==ImageFilter::Lanczos) {
+            release_integer();
             advanced_active_=advanced(renderer,base,overlay,destination,filter);return advanced_active_;
         }
         if(filter!=ImageFilter::IntegerSmooth) {
             release();return layers(renderer,base,overlay,destination,
                 filter==ImageFilter::Nearest?SDL_SCALEMODE_NEAREST:SDL_SCALEMODE_LINEAR);
         }
+        release_advanced();
         float sw=0,sh=0;if(!SDL_GetTextureSize(base,&sw,&sh) || sw<=0 || sh<=0)return false;
         // Downscaling and less-than-2x enlargement need no intermediate allocation.
         const auto limit=SDL_GetNumberProperty(SDL_GetRendererProperties(renderer),SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER,8192);
         double factor=std::floor(std::min(double(destination.w)/sw,double(destination.h)/sh));
         factor=std::min({factor,double(limit)/sw,double(limit)/sh,std::sqrt(16777216.0/(double(sw)*sh))});
         const int step=int(std::max(1.0,std::floor(factor)));
-        if(step<2) {release();return layers(renderer,base,overlay,destination,SDL_SCALEMODE_LINEAR);}
+        if(step<2) {release_integer();return layers(renderer,base,overlay,destination,SDL_SCALEMODE_LINEAR);}
         const int width=int(sw)*step,height=int(sh)*step;
         if(width!=width_ || height!=height_) {
-            release();intermediate_=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,width,height);
+            release_integer();intermediate_=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,width,height);
             if(!intermediate_)return layers(renderer,base,overlay,destination,SDL_SCALEMODE_LINEAR);
             width_=width;height_=height;
             SDL_SetTextureBlendMode(intermediate_,SDL_BLENDMODE_NONE);
@@ -115,8 +120,8 @@ public:
         if(previous==intermediate_ || !SDL_SetRenderTarget(renderer,intermediate_))return false;
         // Base is opaque; the optional art overlay keeps its own blend mode.
         const bool drawn=layers(renderer,base,overlay,SDL_FRect{0,0,float(width),float(height)},SDL_SCALEMODE_NEAREST);
-        if(!SDL_SetRenderTarget(renderer,previous))return false;
-        return drawn && SDL_RenderTexture(renderer,intermediate_,nullptr,&destination);
+        const bool restored=SDL_SetRenderTarget(renderer,previous);
+        return drawn && restored && SDL_RenderTexture(renderer,intermediate_,nullptr,&destination);
     }
 };
 }

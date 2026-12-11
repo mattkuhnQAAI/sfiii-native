@@ -5,11 +5,18 @@ import hashlib
 import json
 import pathlib
 import sys
+from pathlib import PurePosixPath
 from disc_profile import compatibility_profile, identify, content_id, unregistered_report
 
 def digest(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+def safe_disc_path(path):
+    parts = PurePosixPath(path.lstrip('/')).parts
+    if not parts or any(p in ('.', '..') or ':' in p or '\\' in p for p in parts):
+        raise ValueError('Unsafe disc filename: ' + path)
+    return pathlib.Path(*parts)
 
 def main():
     p = argparse.ArgumentParser(__doc__)
@@ -61,7 +68,7 @@ def main():
             row['classification'] = 'CD-DA record'
         else:
             data = disc.read_file(r)
-            path = files / r.path.lstrip('/')
+            path = files / safe_disc_path(r.path)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
             row['sha256'] = hashlib.sha256(data).hexdigest()

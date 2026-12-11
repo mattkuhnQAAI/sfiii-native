@@ -1664,15 +1664,18 @@ index 15eaa96..ffe6199 100644
  // The range a number may take, by key.
  static const struct { const char* key; int lo, hi; } kRanges[] = {
 diff --git a/runtime/src/machine/bios.cpp b/runtime/src/machine/bios.cpp
-index 5b42ace..e604317 100644
+index 5b42ace..8e60443 100644
 --- a/runtime/src/machine/bios.cpp
 +++ b/runtime/src/machine/bios.cpp
-@@ -28,6 +28,12 @@
+@@ -28,6 +28,15 @@
  #include <map>
  #include <string>
  #include <vector>
 +#if defined(_WIN32)
 +#include <io.h>
++#define WIN32_LEAN_AND_MEAN
++#define NOMINMAX
++#include <windows.h>
 +#else
 +#include <fcntl.h>
 +#include <unistd.h>
@@ -1680,7 +1683,7 @@ index 5b42ace..e604317 100644
  
  static const uint32_t kSlotBase = 0x00001000u;       // master table slots
  static const uint32_t kSlaveSlotBase = 0x00001400u;  // slave table slots
-@@ -272,15 +278,17 @@ bool bios_call(SH2Context& c, uint32_t addr) {
+@@ -272,15 +281,17 @@ bool bios_call(SH2Context& c, uint32_t addr) {
  // ---- the backup memory -----------------------------------------------------------------
  // SBL's BUP interface: BUP_Init (0x06000358) sets 0x06000354 to a table of the
  // library's functions: +4 SelPart, +8 Format, +12 Stat, +16 Write, +20 Read,
@@ -1706,7 +1709,7 @@ index 5b42ace..e604317 100644
  
  // The user's data directory, by the platform's convention; empty if the environment names none.
  std::string sat_data_dir() {
-@@ -310,11 +318,12 @@ static std::string default_save(const uint8_t* ip) {
+@@ -310,11 +321,12 @@ static std::string default_save(const uint8_t* ip) {
  }
  
  void bios_select_save(const uint8_t* ip) {
@@ -1724,7 +1727,7 @@ index 5b42ace..e604317 100644
  }
  
  static std::string gstr(uint32_t a, int max) {
-@@ -327,7 +336,8 @@ static std::string gstr(uint32_t a, int max) {
+@@ -327,7 +339,8 @@ static std::string gstr(uint32_t a, int max) {
      return s;
  }
  
@@ -1734,7 +1737,7 @@ index 5b42ace..e604317 100644
      if (g_bup_loaded) return;
      g_bup_loaded = true;
      if (g_bup_path.empty()) return;
-@@ -338,8 +348,9 @@ static void bup_load() {
+@@ -338,8 +351,9 @@ static void bup_load() {
      uint32_t date, size;
      while (std::fread(name, 1, 12, f) == 12 && std::fread(comment, 1, 11, f) == 11 &&
             std::fread(&lang, 1, 1, f) == 1 && std::fread(&date, 4, 1, f) == 1 && std::fread(&size, 4, 1, f) == 1) {
@@ -1745,12 +1748,14 @@ index 5b42ace..e604317 100644
              sat_note("backup memory: %s is damaged after %zu saves; the rest are left out", g_bup_path.c_str(), g_bup.size());
              break;
          }
-@@ -348,10 +359,33 @@ static void bup_load() {
+@@ -348,17 +362,37 @@ static void bup_load() {
      std::fclose(f);
  }
  
 -// Written beside the file and renamed over it, so a run that ends partway through leaves the last whole one.
 -void bios_save() {
+-    if (!g_bup_changed || g_bup_path.empty()) return;
+-    g_bup_changed = false;
 +// The file's bytes on the disk itself, not only in the system's cache, so a save the game has made
 +// survives the power going or the system failing as well as the app being killed.
 +static bool bup_flush(FILE* f) {
@@ -1773,27 +1778,41 @@ index 5b42ace..e604317 100644
 +#endif
 +}
 +
-+// Written beside the file, flushed to the disk and renamed over it, at the game's every BUP Write and
-+// Delete, so a run that ends partway through, by a kill or a crash, leaves the last whole one.
-+static void bup_save_device(BupDevice& device, int id) {
-+    auto& g_bup = device.files; auto& g_bup_changed = device.changed; auto& g_bup_path = device.path;
-     if (!g_bup_changed || g_bup_path.empty()) return;
--    g_bup_changed = false;
++// Replace the previous complete backup only after staging and flushing the new records.
++static bool bup_store_device(const std::string& g_bup_path, int id, const std::map<std::string, BupFile>& records) {
      namespace fs = std::filesystem;
      std::error_code ec;
      if (fs::path(g_bup_path).has_parent_path()) fs::create_directories(fs::path(g_bup_path).parent_path(), ec);
-@@ -367,53 +401,71 @@ void bios_save() {
+     std::string tmp = g_bup_path + ".new";
+     FILE* f = std::fopen(tmp.c_str(), "wb");
+-    if (!f) { sat_note("backup memory: cannot write %s", tmp.c_str()); return; }
+-    for (auto& [name, b] : g_bup) {
++    if (!f) { sat_note("backup memory: cannot write %s", tmp.c_str()); return false; }
++    for (const auto& [name, b] : records) {
+         char n[12] = {}, cm[11] = {};
+         std::memcpy(n, name.data(), name.size() < 12 ? name.size() : 12);
+         std::memcpy(cm, b.comment.data(), b.comment.size() < 11 ? b.comment.size() : 11);
+@@ -367,10 +401,38 @@ void bios_save() {
          std::fwrite(&b.date, 4, 1, f); std::fwrite(&size, 4, 1, f);
          std::fwrite(b.data.data(), 1, size, f);
      }
 -    bool ok = !std::ferror(f);
 +    bool ok = !std::ferror(f) && bup_flush(f);
      ok = std::fclose(f) == 0 && ok;
++#ifdef _WIN32
++    // The CRT rename cannot replace an existing file on Windows.
++    if (ok && !MoveFileExA(tmp.c_str(), g_bup_path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
++        ec = std::error_code(GetLastError(), std::system_category());
++#else
      if (ok) fs::rename(tmp, g_bup_path, ec);
-+    if (ok && !ec) bup_flush_dir(g_bup_path);
-     if (!ok || ec) sat_note("backup memory: cannot write %s", g_bup_path.c_str());
-+    else { device.changed = false; }
-+    if (ok && !ec && !sat_resuming() && g_cfg.out != "." && !g_cfg.out.empty()) {
+-    if (!ok || ec) sat_note("backup memory: cannot write %s", g_bup_path.c_str());
++#endif
++    if (!ok || ec) {
++        sat_note("backup memory: cannot write %s", g_bup_path.c_str());
++        return false;
++    }
++    bup_flush_dir(g_bup_path);
++    if (!sat_resuming() && g_cfg.out != "." && !g_cfg.out.empty()) {
 +        // A launcher may publish this session's backup after exit. Historical
 +        // writes while replaying must never replace the player's newer save.
 +        const auto marker = fs::path(g_cfg.out) / (id ? "live-cartridge-save-written.txt" : "live-save-written.txt");
@@ -1802,12 +1821,19 @@ index 5b42ace..e604317 100644
 +            std::fclose(f);
 +        }
 +    }
++    return true;
++}
++
++void bios_save() {
++    for (int i=0; i<2; ++i) {
++        auto& device = g_bup_devices[i];
++        if (device.changed && !device.path.empty() && bup_store_device(device.path, i, device.files))
++            device.changed = false;
++    }
  }
  
-+void bios_save() { for (int i=0; i<2; ++i) bup_save_device(g_bup_devices[i], i); }
-+
  static uint32_t days_in(uint32_t y, uint32_t m) {
-     static const uint8_t md[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+@@ -378,42 +440,56 @@ static uint32_t days_in(uint32_t y, uint32_t m) {
      return m == 2 && y % 4 == 0 && (y % 100 || y % 400 == 0) ? 29 : md[(m - 1) % 12];
  }
  
@@ -1847,9 +1873,19 @@ index 5b42ace..e604317 100644
          st16(r6 + 8, 0); st16(r6 + 10, 0);
          st32(0x06000354u, kBupTable);
          return true;
-     case 1: case 2:                             // SelPart(device, part), Format(device)
+-    case 1: case 2:                             // SelPart(device, part), Format(device)
 -        c.r[0] = r4 == 0 ? 0 : 1;
-+        c.r[0] = k == 1 && r5 != 0 ? 1 : 0;
++    case 1:                                     // SelPart(device, part)
++        c.r[0] = r5 != 0 ? 1 : 0;
++        return true;
++    case 2:                                     // Format(device)
++        if (!device.path.empty() && !bup_store_device(device.path, int(r4), {})) {
++            c.r[0] = 1;
++            return true;
++        }
++        g_bup.clear();
++        g_bup_changed = false;
++        c.r[0] = 0;
          return true;
      case 3: {                                   // Stat(device, datasize, BupStat*)
 -        if (r4 != 0) { c.r[0] = 1; return true; }
@@ -1867,7 +1903,7 @@ index 5b42ace..e604317 100644
          c.r[0] = 0;
          return true;
      }
-@@ -422,10 +474,12 @@ static bool bup_call(SH2Context& c, uint32_t k) {
+@@ -422,10 +498,12 @@ static bool bup_call(SH2Context& c, uint32_t k) {
          BupFile b{gstr(r5 + 12, 10), (uint8_t)ld8(r5 + 23), ld32(r5 + 24), {}};
          uint32_t size = ld32(r5 + 28);
          if (g_bup.count(name) && r7 != 0) { c.r[0] = 6; return true; }   // exists, and r7 asks to keep it
@@ -1881,7 +1917,7 @@ index 5b42ace..e604317 100644
          g_bup_changed = true;
          bios_save();
          c.r[0] = 0;
-@@ -433,7 +487,7 @@ static bool bup_call(SH2Context& c, uint32_t k) {
+@@ -433,7 +511,7 @@ static bool bup_call(SH2Context& c, uint32_t k) {
      }
      case 5: {                                   // Read(device, name, data*)
          auto it = g_bup.find(gstr(r5, 11));
@@ -1890,7 +1926,7 @@ index 5b42ace..e604317 100644
          for (size_t i = 0; i < it->second.data.size(); ++i) st8(r6 + (uint32_t)i, it->second.data[i]);
          c.r[0] = 0;
          return true;
-@@ -449,10 +503,10 @@ static bool bup_call(SH2Context& c, uint32_t k) {
+@@ -449,10 +527,10 @@ static bool bup_call(SH2Context& c, uint32_t k) {
          int n = 0;
          for (auto& [name, b] : g_bup)
              if (!name.compare(0, pre.size(), pre)) {
@@ -1903,7 +1939,7 @@ index 5b42ace..e604317 100644
          return true;
      }
      case 8: {                                   // Verify(device, name, data*)
-@@ -495,16 +549,23 @@ static bool bup_call(SH2Context& c, uint32_t k) {
+@@ -495,16 +573,23 @@ static bool bup_call(SH2Context& c, uint32_t k) {
  // The saves as the game has them; the file is written as usual when they change.
  void bios_state(State& s) {
      s(g_first_read), s(g_pal), s(g_uint), s(g_uipr), s(g_sem);
@@ -3419,7 +3455,7 @@ index 15c677f..55ec3b7 100644
          Pt r{step_to(b.x, cc.x, i, n), step_to(b.y, cc.y, i, n)};
          int v = c.textured ? (int)((int64_t)i * c.h / (n + 1)) : 0;
 diff --git a/runtime/src/video/vdp2.cpp b/runtime/src/video/vdp2.cpp
-index 4c8bcb1..584afee 100644
+index 4c8bcb1..cf0c226 100644
 --- a/runtime/src/video/vdp2.cpp
 +++ b/runtime/src/video/vdp2.cpp
 @@ -5,9 +5,10 @@
@@ -3510,7 +3546,7 @@ index 4c8bcb1..584afee 100644
  };
  
  static void setup_nbg(int n, Nbg& s) {
-@@ -184,6 +212,22 @@ static void setup_nbg(int n, Nbg& s) {
+@@ -184,6 +212,28 @@ static void setup_nbg(int n, Nbg& s) {
      s.cc = reg(0xEC) >> n & 1;
      s.offset = reg(0x110) >> n & 1;
      s.offset_b = reg(0x112) >> n & 1;
@@ -3522,18 +3558,24 @@ index 4c8bcb1..584afee 100644
 +    }
 +}
 +
++static int32_t line_scroll_offset(uint32_t word) {
++    const int32_t raw = int32_t((word >> 8) & 0x7FFFF);
++    return (raw & 0x40000) ? raw - 0x80000 : raw;
++}
++
 +static void nbg_line(Nbg& s,int y) {
 +    if(!s.line_flags)return;
 +    const unsigned count=((s.line_flags>>1)&1)+((s.line_flags>>2)&1)+((s.line_flags>>3)&1);
 +    uint32_t address=s.line_table+uint32_t(y/s.line_step)*count*4;
 +    auto value=[&] {uint32_t v=(uint32_t(vw(address))<<16)|vw(address+2);address+=4;return v;};
-+    if(s.line_flags&2)s.sx+=int32_t((value()>>8)&0x7FFFF);
-+    if(s.line_flags&4)s.sy+=int32_t((value()>>8)&0x7FFFF)-(y-y%s.line_step)*s.dy;
++    if(s.line_flags&2)s.sx+=line_scroll_offset(value());
++    if(s.line_flags&4)s.sy+=line_scroll_offset(value())-(y-y%s.line_step)*s.dy;
++    // Line zoom uses the same unsigned 3.8 increment as the NBG zoom register.
 +    if(s.line_flags&8)s.dx=int32_t((value()>>8)&0x7FF);
  }
  
  // the dot of a character (or bitmap) at (x, y) in its own pixels: false if transparent
-@@ -198,6 +242,7 @@ static bool dot(const Nbg& s, uint32_t base, int x, int y, int width, uint32_t p
+@@ -198,6 +248,7 @@ static bool dot(const Nbg& s, uint32_t base, int x, int y, int width, uint32_t p
          uint16_t w = vw(base + i * 2);
          if (!(w & 0x8000) && !s.opaque) return false;
          p.rgb = rgb555(w);
@@ -3541,7 +3583,7 @@ index 4c8bcb1..584afee 100644
          p.msb = w >> 15;
          return true;
      }
-@@ -205,6 +250,7 @@ static bool dot(const Nbg& s, uint32_t base, int x, int y, int width, uint32_t p
+@@ -205,6 +256,7 @@ static bool dot(const Nbg& s, uint32_t base, int x, int y, int width, uint32_t p
          uint32_t w = (uint32_t)vw(base + i * 4) << 16 | vw(base + i * 4 + 2);
          if (!(w & 0x80000000u) && !s.opaque) return false;
          p.rgb = (w & 0xFF) << 16 | (w & 0xFF00) | (w >> 16 & 0xFF);
@@ -3549,7 +3591,7 @@ index 4c8bcb1..584afee 100644
          p.msb = w >> 31;
          return true;
      }
-@@ -267,6 +313,277 @@ static bool nbg_pixel(const Nbg& s, int x, int y, Pix& p) {
+@@ -267,6 +319,277 @@ static bool nbg_pixel(const Nbg& s, int x, int y, Pix& p) {
      return dot(s, base, px & 7, py & 7, 8, pal, p);
  }
  
@@ -3827,7 +3869,7 @@ index 4c8bcb1..584afee 100644
  // ---- the sprite layer -----------------------------------------------------------------------
  struct SpriteType { int pr_shift, pr_mask, cc_shift, cc_mask, dc_mask; };
  static const SpriteType kTypes[16] = {
-@@ -292,6 +609,7 @@ static SpriteDot sprite_pixel(uint16_t d, Pix& p) {
+@@ -292,6 +615,7 @@ static SpriteDot sprite_pixel(uint16_t d, Pix& p) {
      SpriteDot kind = S_DOT;
      if (mixed && (d & 0x8000)) {
          p.rgb = rgb555(d);
@@ -3835,7 +3877,7 @@ index 4c8bcb1..584afee 100644
          p.prio = prio_of(0);
          p.ratio = ratio_of(0);
          msb = true;
-@@ -367,11 +685,10 @@ static void note_unsupported() {
+@@ -367,11 +691,10 @@ static void note_unsupported() {
      auto once = [&](int i, bool cond, const char* what, uint16_t v) {
          if (cond && !noted[i]) { noted[i] = fresh = true; sat_note("VDP2: %s (%04X) is not done", what, v); }
      };
@@ -3849,7 +3891,7 @@ index 4c8bcb1..584afee 100644
      once(8, reg(0xEC) & 0x8000 && (reg(0xEC) >> 12 & 7) == 1, "gradation of RBG0 (CCCTL)", reg(0xEC));
      once(5, (reg(0x00) & 7) >= 4, "an exclusive resolution (TVMD)", reg(0x00));
      auto mode = [](uint16_t r, int m) {
-@@ -393,23 +710,49 @@ static uint32_t apply_offset(uint32_t rgb, bool b) {
+@@ -393,23 +716,49 @@ static uint32_t apply_offset(uint32_t rgb, bool b) {
      return (uint32_t)out;
  }
  
@@ -3901,7 +3943,7 @@ index 4c8bcb1..584afee 100644
      back.offset = reg(0x110) >> 5 & 1;
      back.offset_b = reg(0x112) >> 5 & 1;
      back.ratio = (uint8_t)(reg(0x10E) >> 8 & 0x1F);
-@@ -418,9 +761,10 @@ void vdp2_compose(Frame& f) {
+@@ -418,9 +767,10 @@ void vdp2_compose(Frame& f) {
      uint32_t lc_table = ((uint32_t)(reg(0xA8) & 7) << 16 | reg(0xAA)) * 2;
      bool lc_lines = reg(0xA8) & 0x8000;
      Pix line_colour{};
@@ -3913,7 +3955,7 @@ index 4c8bcb1..584afee 100644
                               (uint8_t)reg(0xD2), (uint8_t)(reg(0xD2) >> 8)};
      uint8_t cc_wctl = (uint8_t)(reg(0xD6) >> 8);
      uint16_t sdctl = reg(0xE2);
-@@ -428,10 +772,65 @@ void vdp2_compose(Frame& f) {
+@@ -428,10 +778,65 @@ void vdp2_compose(Frame& f) {
      // top or second image of a colour calculation
      static const int kGradLayer[8] = {L_SPRITE, -1, L_NBG0, -1, L_NBG1, L_NBG2, L_NBG3, -1};
      int grad = reg(0xEC) & 0x8000 && hreso < 2 && cram_mode() == 0 ? kGradLayer[reg(0xEC) >> 12 & 7] : -1;
@@ -3980,7 +4022,7 @@ index 4c8bcb1..584afee 100644
          back.rgb = rgb555(vw(bk + (bk_lines ? (uint32_t)line * 2 : 0)));
          // a table word a line, a line of either field in double-density interlace
          line_colour.rgb = cram(vw(lc_table + (lc_lines ? (uint32_t)y * 2 : 0)) & 0x7FF, nullptr);
-@@ -439,40 +838,75 @@ void vdp2_compose(Frame& f) {
+@@ -439,40 +844,75 @@ void vdp2_compose(Frame& f) {
              // each dot averaged with the average of the two before it; a dot the screen does not draw is black
              auto avg = [](uint32_t a, uint32_t b) { return (a + b - ((a ^ b) & 0x010101)) >> 1; };
              uint32_t prev[2] = {0, 0};
@@ -4069,7 +4111,7 @@ index 4c8bcb1..584afee 100644
                  if (!nbg_pixel(s, x, y, p)) continue;
                  p.prio = s.prio;
                  if ((sfprmd >> (n * 2) & 3) == 1) p.prio = (uint8_t)((s.prio & 6) | p.spr);
-@@ -485,10 +919,17 @@ void vdp2_compose(Frame& f) {
+@@ -485,10 +925,17 @@ void vdp2_compose(Frame& f) {
                  p.ratio = s.ratio; p.offset = s.offset; p.offset_b = s.offset_b;
                  consider(L_NBG0 + n);
              }
@@ -4089,7 +4131,7 @@ index 4c8bcb1..584afee 100644
              uint32_t rgb = t.rgb;
              if (top >= 0 && t.cc && !windowed(cc_wctl, win, x)) {
                  uint32_t out = 0;
-@@ -504,11 +945,174 @@ void vdp2_compose(Frame& f) {
+@@ -504,11 +951,174 @@ void vdp2_compose(Frame& f) {
              if (t.offset) rgb = apply_offset(rgb, t.offset_b);
              // A shadow halves the top screen under it when SDCTL enables that screen (bit 5: the back screen).
              bool shaded = top == L_SPRITE ? t.shade

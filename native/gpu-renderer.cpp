@@ -70,12 +70,12 @@ bool GpuRenderer::initialize(SDL_Renderer* renderer,const std::string& dir) {
     shader_=SDL_CreateGPUShader(device_,&si);if(!shader_)return false;
     SDL_GPUBufferCreateInfo bi{};bi.usage=SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;bi.size=capacity;
     scene_=SDL_CreateGPUBuffer(device_,&bi);textures_=SDL_CreateGPUBuffer(device_,&bi);
-    if(!scene_ || !textures_)return false;
+    if(!scene_ || !textures_){release();return false;}
     SDL_GPUBuffer* buffers[]={scene_,textures_};SDL_GPURenderStateCreateInfo ri{};
     ri.fragment_shader=shader_;ri.num_storage_buffers=2;ri.storage_buffers=buffers;
     state_=SDL_CreateGPURenderState(renderer,&ri);
     white_=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STATIC,1,1);
-    if(!state_ || !white_)return false;
+    if(!state_ || !white_){release();return false;}
     const uint32_t white=0xFFFFFFFF;SDL_UpdateTexture(white_,nullptr,&white,4);SDL_SetTextureBlendMode(white_,SDL_BLENDMODE_NONE);
     return true;
 }
@@ -114,8 +114,10 @@ SDL_Texture* GpuRenderer::render(const Frame& f,int scale) {
     const size_t count=geometry?f.hd->quads.size():0;
     const uint32_t columns=(f.w+tile_size-1)/tile_size,rows=(f.h+tile_size-1)/tile_size,pixels=uint32_t(f.px.size());
     const uint32_t quad_at=12+pixels*12,bin_at=quad_at+uint32_t(count)*40,index_at=bin_at+columns*rows*2;
+    if(uint64_t(index_at)*4>capacity){SDL_SetError("GPU geometry scene exceeds buffer capacity");return nullptr;}
     std::vector<uint32_t> data(index_at),tex(1,0);
     std::vector<std::vector<uint32_t>> bins(columns*rows);
+    size_t bin_entries=0;
     data[0]=f.w;data[1]=f.h;data[2]=scale;data[3]=uint32_t(count);data[4]=12;data[5]=quad_at;
     data[6]=bin_at;data[7]=index_at;data[8]=columns;
     data[9]=f.origin_x;data[10]=tile_size;
@@ -167,7 +169,10 @@ SDL_Texture* GpuRenderer::render(const Frame& f,int scale) {
         if(maxx<-.5f || maxy<-.5f || minx>f.w || miny>f.h)continue;
         const int x0=std::clamp(int(std::floor((minx-1)/tile_size)),0,int(columns)-1),x1=std::clamp(int(std::floor((maxx+1)/tile_size)),0,int(columns)-1);
         const int y0=std::clamp(int(std::floor((miny-1)/tile_size)),0,int(rows)-1),y1=std::clamp(int(std::floor((maxy+1)/tile_size)),0,int(rows)-1);
-        for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)bins[y*columns+x].push_back(i);
+        for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+            if((uint64_t(index_at)+bin_entries+1)*4>capacity){SDL_SetError("GPU geometry scene exceeds buffer capacity");return nullptr;}
+            bins[y*columns+x].push_back(i);++bin_entries;
+        }
     }
     for(uint32_t i=0;i<bins.size();++i) {
         data[bin_at+2*i]=uint32_t(data.size());data[bin_at+2*i+1]=uint32_t(bins[i].size());
