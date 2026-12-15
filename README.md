@@ -2,19 +2,17 @@
 
 Play Sega Saturn’s **Shining Force III** on Windows, Linux and Apple Silicon Macs. The launcher turns the SH-2 code on your own supported disc into a native game build. Preparation runs locally with bundled tools. You only need a CUE with its BIN tracks or a CHD.
 
-## Latest improvements on main
+## What’s new in v0.9.6
 
 - **Widescreen battles** keep terrain visible through fog when you target a spell or cancel an attack. The renderer extends nearby floor and wall textures into small gaps at the edges of 16:10 and 16:9 views.
 - **Cleaner terrain** reduces black seams and dotted outlines on animated ground as the camera rotates. Floor and wall filtering keeps character sprites and menus sharp.
 - **CRT filters** add Soft, Strong and PVM presets under **Graphics → CRT filter**. Switch to Off for the original presentation.
 
-These changes are in the source tree. The packaged downloads below are **v0.9.5**.
-
 ## Downloads
 
-[Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-win64.zip) · [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-linux-x86_64.tar.gz) · [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-darwin-aarch64.tar.gz)
+[Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-win64.zip) · [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-linux-x86_64.tar.gz) · [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-darwin-aarch64.tar.gz)
 
-[Release notes and checksums](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.5) · [All releases](https://github.com/mattkuhnQAAI/sfiii-native/releases) · [Windows setup](docs/DESKTOP.md) · [Linux and macOS setup](docs/POSIX.md)
+[Release notes and checksums](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.6) · [All releases](https://github.com/mattkuhnQAAI/sfiii-native/releases) · [Windows setup](docs/DESKTOP.md) · [Linux and macOS setup](docs/POSIX.md)
 
 ## Playing and updating
 
@@ -87,7 +85,7 @@ The experimental Windows builder uses your Vulkan GPU to create Animated, Illust
 
 ## Status and validation
 
-This experimental static recompilation uses a runtime for Saturn graphics, audio and storage. The current Windows renderer has been checked against captured frames from all three scenarios on Vulkan and Direct3D 12. Ten recorded Scenario 3 routes cover one battle scene, including camera movement, targeting and cancellation. Full campaigns, every disc revision and hardware fidelity remain open areas for testing.
+This experimental static recompilation uses a runtime for Saturn graphics, audio and storage. The Windows renderer passed 52 frame comparisons across all three scenarios on Vulkan and Direct3D 12, including 16:10 and 16:9 views. Ten recorded Scenario 3 routes cover one battle scene, including camera movement, targeting and cancellation. Full campaigns, every disc revision and hardware fidelity remain open areas for testing.
 
 Widescreen can still reveal missing objects or repeated textures where the game stops drawing. Linux and Apple Silicon packages have synthetic test coverage. The macOS app is ad-hoc signed.
 

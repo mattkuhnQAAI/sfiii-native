@@ -6,7 +6,7 @@ Keyboard defaults: arrows for movement, Enter for Start, Z/X/C for A/B/C, A/S/D 
 
 ## Display
 
-On current source builds, **Graphics → CRT filter** offers **Off**, **Soft**, **Strong** and **PVM**. The preset applies to the final game picture separately from internal resolution and display scaling. Off is the default.
+In v0.9.6, **Graphics → CRT filter** offers **Off**, **Soft**, **Strong** and **PVM**. The preset applies to the final game picture separately from internal resolution and display scaling. Off is the default.
 
 In widescreen the GPU can mirror an adjacent terrain texture into uncovered side pixels. This can repeat detail where the game omits geometry. Choose 4:3 for the original view.
 
