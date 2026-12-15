@@ -147,6 +147,9 @@ def main():
     compiler.mkdir(parents=True)
     for driver,mode in [('cc','cc'),('c++','c++'),('ar','ar'),('ranlib','ranlib')]:
         script=compiler/driver
+        # Zig on macOS 26 needs the deployment target and libc at link time.
+        if sys.platform == "darwin" and mode in ("cc", "c++"):
+            mode += " -target aarch64-macos.13.0.0 -lc"
         script.write_text('#!/bin/sh\nexec "$(dirname "$0")/../../zig/zig" '+mode+' "$@"\n')
         script.chmod(0o755)
     cmake=payload/'cmake/bin/cmake'
