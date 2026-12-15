@@ -11,6 +11,41 @@
 namespace sf3 {
 static constexpr uint32_t capacity=32*1024*1024;
 static constexpr uint32_t tile_size=4;
+
+// Some animated floor tiles have a dotted strip in the last two columns.
+// The strip alternates between light and dark independently of the rest of
+// the tile. Match its full RGB555 pattern so detail on other edges survives.
+static constexpr int floor_dot_column[] = {22,23,22,22,22,22,23,23,22,22,22,22};
+
+static bool has_floor_dots(const HdQuad& quad) {
+    const auto& texture = *quad.texture;
+    if (texture.w != 24 || texture.h != 24 || (quad.gpu_flags & 0x10F817F) != 0x20028)
+        return false;
+
+    const auto& pixels = texture.raw;
+    const uint16_t base = pixels[5 * 24 + 22];
+    if (!(base & 0x8000) || (base & 31) == 31 || ((base >> 5) & 31) == 31)
+        return false;
+
+    // Each entry is the color difference from the common shade, one
+    // red step (1) or one red and one green step (33) in RGB555.
+    constexpr int delta[] = {33,1,0,0,0,0,33,33,0,0,0,0};
+    for (int i = 0; i < 12; ++i) {
+        int at = (2 * i + 1) * 24 + floor_dot_column[i];
+        if (pixels[at] != base + delta[i]) return false;
+    }
+    return std::all_of(pixels.begin(), pixels.end(), [](uint16_t value) { return value & 0x8000; });
+}
+
+static void smooth_floor_dots(uint32_t* pixels) {
+    for (int i = 0; i < 12; ++i) {
+        int at = (2 * i + 1) * 24 + floor_dot_column[i];
+        uint32_t above = pixels[at - 24];
+        uint32_t below = i == 11 ? above : pixels[at + 24];
+        // Average each channel without carrying between packed components.
+        pixels[at] = (above & below) + (((above ^ below) & 0x7BDE) >> 1);
+    }
+}
 SDL_Renderer* GpuRenderer::create_renderer(SDL_Window* window) {
     const char* requested=std::getenv("SF3_GPU_BACKEND");
     for(const char* backend:{"vulkan","direct3d12","metal"}) {
@@ -136,6 +171,12 @@ SDL_Texture* GpuRenderer::render(const Frame& f,int scale) {
         if(geometry) {
             const auto& e=f.hd->composition[i];data[at+1]=e.absent;data[at+2]=e.constant;data[at+3]=e.mode;data[at+4]=e.ratio;
             for(int c=0;c<3;++c)data[at+5+c]=uint32_t(e.offset[c]);data[at+8]=e.owner;
+            // VDP2 explicitly releases opaque folds beneath weighted fog.
+            // Mark only owners with a compositable center sample, so a fold
+            // at the edge of another scene stays confined to the wide columns.
+            if((e.mode==4 || e.mode==6) && e.owner && e.owner<=count &&
+               (f.hd->quads[e.owner-1].gpu_flags&0x2000000u))
+                data[quad_at+(e.owner-1)*40+38]=1;
             if(f.rotation && scale>1)data[at+9]=e.rotation;
             data[at+10]=e.rotation_second;data[at+11]=e.rotation_effect;
         }
@@ -146,11 +187,22 @@ SDL_Texture* GpuRenderer::render(const Frame& f,int scale) {
     for(uint32_t i=0;i<count;++i) {
         const auto& q=f.hd->quads[i];const auto at=quad_at+i*40;
         data[at+25]=0xFFFFFFFF;
-        if(!q.gpu_eligible || !q.texture || q.texture->raw.size()!=size_t(q.texture->w)*q.texture->h)continue;
-        unsigned mode=(q.hflip?1u:0u)|(q.gpu_flags&0x80?2u:0u);
+        const bool folded=(q.gpu_flags&0x2000000u)!=0;
+        if((!q.gpu_eligible && !folded) || !q.texture || q.texture->raw.size()!=size_t(q.texture->w)*q.texture->h)continue;
+        // Dimmed terrain and native-only folds retain the original center.
+        if((folded && !data[at+38]) || (q.gpu_flags&3u)==2u) {
+            if(!f.origin_x)continue;
+            bool outside=false;
+            for(int k=0;k<8;k+=2) outside|=q.xy[k]<0 || q.xy[k]>=f.native_w;
+            if(!outside)continue;
+            data[at+35]=f.native_w;
+        }
+        const bool smooth_edge = surface_filter_ && scale > 1 && has_floor_dots(q);
+        unsigned mode=(q.hflip?1u:0u)|(q.gpu_flags&0x80?2u:0u)|(smooth_edge?4u:0u);
         auto [it,added]=textures[q.texture.get()].emplace(mode,uint32_t(tex.size()));
         if(added) {
             const auto base=tex.size();tex.insert(tex.end(),q.texture->raw.begin(),q.texture->raw.end());
+            if(smooth_edge) smooth_floor_dots(tex.data()+base);
             if(!(mode&2))for(int y=0;y<q.texture->h;++y) {
                 unsigned ends=0;
                 for(int x=0;x<q.texture->w;++x) {
@@ -171,6 +223,7 @@ SDL_Texture* GpuRenderer::render(const Frame& f,int scale) {
         // match and direct color before allowing the shader to interpolate.
         data[at+36]=surface_filter_ && scale>1 && ((q.gpu_flags>>16)&15)==2 &&
                     !(q.gpu_flags&0x1000043u) && surface_materials_.count(q.texture->fingerprint);
+        data[at+37]=smooth_edge;
         for(int k=0;k<6;++k)data[at+26+k]=uint32_t(q.clip[k]);
         if(f.origin_x) {
             if(q.clip[0]>=f.native_w-1) {data[at+32]=uint32_t(-f.origin_x);data[at+26]=f.w-f.origin_x-1;}

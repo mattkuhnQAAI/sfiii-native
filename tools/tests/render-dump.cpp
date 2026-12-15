@@ -13,6 +13,46 @@
 #ifdef SF3_GPU_DIAGNOSTIC
 #include "hd-gpu.h"
 #include "gpu-renderer.h"
+
+static bool gpu_coverage_regression(sf3::GpuRenderer& renderer) {
+    Frame fixture;
+    fixture.w=fixture.native_w=8;fixture.h=4;
+    fixture.px.assign(32,0x112233);
+    fixture.hd=std::make_shared<HdScene>();
+    auto& scene=*fixture.hd;
+    scene.composition.resize(fixture.px.size());
+    for(auto& p:scene.composition) {p.mode=1;p.absent=0x010203;}
+    auto texture=[](uint16_t pixel) {
+        auto out=std::make_shared<HdTexture>();
+        out->w=out->h=1;out->raw={pixel};return out;
+    };
+    const auto red=texture(0x801F);
+    auto append=[&](float left,float right,uint32_t flags,const std::shared_ptr<HdTexture>& tex) {
+        HdQuad q;const float xy[]={left,0,right,0,right,3,left,3};
+        std::copy(xy,xy+8,q.xy);
+        q.clip[0]=7;q.clip[1]=3;q.gpu_flags=flags;q.gpu_eligible=true;q.texture=tex;
+        scene.quads.push_back(q);
+    };
+    append(0,3.1f,0x200A8,red);
+    append(3.1f,5.5f,0x200A8,red);
+    append(6,7,0x100E8,texture(0));
+    for(int y=0;y<4;++y) {
+        scene.composition[y*8+3].owner=1;
+        scene.composition[y*8+4].owner=2;
+        scene.composition[y*8+6].owner=1;
+        scene.composition[y*8+7].owner=3;
+        fixture.px[y*8+7]=0x010203;
+    }
+    auto render=[&](Frame& out) {return renderer.render(fixture,2) && renderer.capture(out);};
+    auto pixel=[](const Frame& f,int x){return f.px[3*f.w+x]&0xFFFFFF;};
+    Frame result;
+    if(!render(result)) return false;
+    std::printf("GPU coverage samples: %06X %06X %06X %06X\n",pixel(result,7),pixel(result,9),pixel(result,13),pixel(result,15));
+    if(pixel(result,7)!=0x112233 || pixel(result,9)!=0xFF0000 ||
+       pixel(result,13)!=0x112233 || pixel(result,15)!=0x010203) return false;
+    scene.quads[1].texture=texture(0x83E0);
+    return render(result) && pixel(result,7)==0x00FF00;
+}
 #endif
 
 int main(int argc, char** argv) {
@@ -144,6 +184,9 @@ int main(int argc, char** argv) {
         if(!sdl || !renderer.initialize(sdl,std::string(SDL_GetBasePath())+"shaders"))return 4;
         auto* scratch=SDL_CreateTexture(sdl,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,16,16);
         if(!scratch || !SDL_SetRenderTarget(sdl,scratch))return 5;
+        if(!gpu_coverage_regression(renderer)) {
+            std::fprintf(stderr,"GPU geometry lost native ownership at an opaque tile join or transparent clear\n");return 25;
+        }
         if(!renderer.render(frame,gpu_scale)) {std::fprintf(stderr,"Render failed: %s\n",SDL_GetError());return 5;}
         Frame result;if(!renderer.capture(result))return 6;write_png(argv[2],result);
         size_t eligible=0;if(frame.hd)for(auto p:frame.hd->composition)eligible+=p.rotation!=0;

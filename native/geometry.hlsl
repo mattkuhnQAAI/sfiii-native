@@ -26,9 +26,38 @@ float3 surface_sample(uint base,uint w,uint h,float2 uv,uint nearest) {
     float3 bottom=lerp(surface_texel(base+hi.y*w+lo.x,nearest),surface_texel(base+hi.y*w+hi.x,nearest),frac(texel_position.x));
     return lerp(top,bottom,frac(texel_position.y));
 }
+float cross2(float2 a,float2 b){return a.x*b.y-a.y*b.x;}
+// A folded, opaque VDP1 quad sweeps from AB to DC. Invert the span
+// equation p-a = d*v + (b+c*v)*u and keep the last covering row.
+bool folded_uv(float2 t,float2 b,float2 c,float2 d,out float2 uv) {
+    float A=cross2(c,d),B=cross2(t,c)-cross2(d,b),C=cross2(t,b);
+    uv=float2(-1,-1);
+    float2 roots;
+    if(abs(A)<1.e-6) {
+        if(abs(B)<1.e-6)return false;
+        roots=-C/B;
+    } else {
+        float disc=B*B-4*A*C;
+        if(disc<0)return false;
+        float root=sqrt(disc);
+        roots=float2(-B-root,-B+root)/(2*A);
+    }
+    [unroll]for(int i=0;i<2;++i) {
+        float v=roots[i];
+        float2 span=b+c*v;
+        float len2=dot(span,span);
+        if(v>=0 && v<=1 && v>uv.y && len2>1.e-8) {
+            float u=dot(t-d*v,span)/len2;
+            if(u>=0 && u<=1)uv=float2(u,v);
+        }
+    }
+    return uv.y>=0;
+}
 bool sample_quad(uint q,float2 p,int2 cell,out uint color) {
     color=0;uint flags=S(q+25);if(flags==0xFFFFFFFF)return false;
-    if((flags&0x1000000) && (S(q+34)==0 || (cell.x>=0 && cell.x<int(S(q+35)))))return false;
+    if((flags&0x1000000) && S(q+34)==0)return false;
+    bool dimmed=(flags&3)==2;
+    if(cell.x>=0 && cell.x<int(S(q+35)))return false; // Side-only commands set the native width.
     if(cell.x<int(S(q+32)) || cell.y<0 || cell.x>int(S(q+26)) || cell.y>int(S(q+27)))return false;
     if(flags&0x400) {
         bool inside=cell.x>=int(S(q+28)) && cell.y>=int(S(q+29)) && cell.x<=int(S(q+30)) && cell.y<=int(S(q+31));
@@ -38,17 +67,21 @@ bool sample_quad(uint q,float2 p,int2 cell,out uint color) {
     // Inverse bilinear iteration alone can converge to a spurious solution
     // outside a strongly skewed quad. Tile bins are only an optimization;
     // changing their origin must never change coverage.
-    float2 corners[4]={a,a+b,vertex_at(q,4),a+d};float orientation=0;
-    [unroll]for(int edge=0;edge<4;++edge) {
-        float2 v=corners[(edge+1)&3]-corners[edge],to=p-corners[edge];
-        float side=v.x*to.y-v.y*to.x;
-        if(abs(side)>0.00001) {if(orientation*side<0)return false;orientation=side;}
-    }
     float2 uv=.5;
-    [unroll]for(int i=0;i<6;++i) {
-        float2 f=a+b*uv.x+d*uv.y+c*uv.x*uv.y-p,du=b+c*uv.y,dv=d+c*uv.x;
-        float determinant=du.x*dv.y-du.y*dv.x;if(abs(determinant)<0.00001)return false;
-        uv-=float2(f.x*dv.y-f.y*dv.x,du.x*f.y-du.y*f.x)/determinant;
+    if(flags&0x2000000) {
+        if(!folded_uv(p-a,b,c,d,uv))return false;
+    } else {
+        float2 corners[4]={a,a+b,vertex_at(q,4),a+d};float orientation=0;
+        [unroll]for(int edge=0;edge<4;++edge) {
+            float2 v=corners[(edge+1)&3]-corners[edge],to=p-corners[edge];
+            float side=v.x*to.y-v.y*to.x;
+            if(abs(side)>0.00001) {if(orientation*side<0)return false;orientation=side;}
+        }
+        [unroll]for(int i=0;i<6;++i) {
+            float2 f=a+b*uv.x+d*uv.y+c*uv.x*uv.y-p,du=b+c*uv.y,dv=d+c*uv.x;
+            float determinant=du.x*dv.y-du.y*dv.x;if(abs(determinant)<0.00001)return false;
+            uv-=float2(f.x*dv.y-f.y*dv.x,du.x*f.y-du.y*f.x)/determinant;
+        }
     }
     if(any(isnan(uv)) || any(isinf(uv)) || any(uv<0) || any(uv>1))return false;
     if(any(abs(a+b*uv.x+d*uv.y+c*uv.x*uv.y-p)>0.001))return false;
@@ -69,9 +102,10 @@ bool sample_quad(uint q,float2 p,int2 cell,out uint color) {
         shade=top+int3((bottom-top)*uv.y)-16;
         rgb=clamp(rgb+shade,0,31);
     }
-    // VDP2 palette entries expand five-bit channels with zero low bits;
-    // direct-colour GPU sprites use the existing full-range expansion.
-    uint3 bytes=(uint3(rgb)<<3)|((flags&0x1000000)?uint3(0,0,0):(uint3(rgb)>>2));
+    // VDP1 halves the clamped, shaded five-bit channels. Match VDP2's
+    // zero-filled low bits where these side samples meet the native center.
+    if(dimmed)rgb=rgb>>1;
+    uint3 bytes=(uint3(rgb)<<3)|((dimmed || (flags&0x1000000))?uint3(0,0,0):(uint3(rgb)>>2));
     if(S(q+36) && (raw&0x8000)) {
         float2 source=float2(S(q+20)?1-uv.x:uv.x,S(q+21)?1-uv.y:uv.y);
         bytes=uint3(clamp(surface_sample(base,w,h,source,raw)+shade*(255.0/31.0),0,255)+.5);
@@ -88,7 +122,10 @@ float4 edge_aa(Input input) {
     uint p=S(4)+(cell.y*S(0)+cell.x)*12,owner=S(p+8);
     if(S(p+3)==0 || (S(p+3)&0x100) || owner==0 || owner>S(3))return float4(center.rgb,1);
     uint q=S(5)+(owner-1)*40;
-    if(S(q+25)==0xFFFFFFFF || ((S(q+25)>>16)&15)!=2)return float4(center.rgb,1);
+    // A folded surface may have two covering rows. Its native owner
+    // cannot reliably classify a subpixel for postprocessing.
+    uint flags=S(q+25);
+    if(flags==0xFFFFFFFF || (flags&0x2000000) || ((flags>>16)&15)!=2)return float4(center.rgb,1);
     float2 texel=1.0/float2(S(0)*S(2),S(1)*S(2));
     float3 n=picture.SampleLevel(picture_sampler,input.uv-float2(0,texel.y),0).rgb;
     float3 s=picture.SampleLevel(picture_sampler,input.uv+float2(0,texel.y),0).rgb;
@@ -117,7 +154,7 @@ float4 ray_shadow(Input input,float4 base) {
     uint p=S(4)+(uint(cell.y)*w+uint(cell.x))*12,owner=S(p+8),mode=S(p+3);
     if(mode==0 || (mode&0x100) || owner==0 || owner>S(3))return base;
     uint q=S(5)+(owner-1)*40,flags=S(q+25),area=S(q+33);
-    if(flags==0xFFFFFFFF || ((flags>>16)&15)!=2 || area<120)return base;
+    if(flags==0xFFFFFFFF || (flags&0x2000000) || ((flags>>16)&15)!=2 || area<120)return base;
     float strength=0;
     [loop]for(int step=1;step<=8;++step) {
         int2 sample_cell=cell-int2(step,(step+1)/2);
@@ -126,7 +163,8 @@ float4 ray_shadow(Input input,float4 base) {
         uint blocker=S(sample_p+8);
         if(blocker<=owner || blocker>S(3))continue;
         uint block_q=S(5)+(blocker-1)*40;
-        if(S(block_q+25)==0xFFFFFFFF)continue;
+        uint block_flags=S(block_q+25);
+        if(block_flags==0xFFFFFFFF || (block_flags&0x2000000))continue;
         uint block_area=S(block_q+33);
         if(block_area>0 && block_area*3<area*2) {
             strength=.24*(1.0-float(step)/10.0);
@@ -195,6 +233,49 @@ uint rotation_offset(uint info,uint color) {
     }
     return result;
 }
+// The game can cull the next strip of terrain just beyond the original
+// viewport. Continue a visible tile across its outer edge only where the
+// draw list has no coverage. Keep the normal VDP2 blend for the new sample.
+bool terrain_margin(float2 position,int2 cell,int origin,int width,out uint color) {
+    color=0;
+    bool left=cell.x<0;
+    int boundary=left?0:width-1;
+    int inward=left?1:-1;
+    float distance=(boundary-position.x)*inward;
+    if(distance<=0 || distance>56)return false;
+    uint tile=S(10);
+    float nearest=distance+0.5;
+    uint selected=0;
+    float source=0;
+    // Search inward along this scanline. Only opaque RGB map tiles with
+    // the game's full-width clip qualify. Preserve sky and masked sprites.
+    [loop]for(int step=0;step<=distance+tile;step+=tile) {
+        int x=cell.x+inward*step;
+        uint bin=S(6)+(cell.y/tile*S(8)+(x+origin)/tile)*2;
+        uint start=S(bin);
+        [loop]for(uint i=S(bin+1);i>0;--i) {
+            uint q=S(5)+S(start+i-1)*40;
+            uint flags=S(q+25);
+            bool terrain=S(q+36)!=0 || (S(q+23)==24 && S(q+24)==24);
+            if(!terrain || (flags&~6u)!=0x21428 ||
+               int(S(q+28))>-origin || S(q+30)<uint(width+origin-1) ||
+               cell.y<int(S(q+29)) || cell.y>int(S(q+31)))continue;
+            float lo=1e6,hi=-1e6;
+            [unroll]for(int edge=0;edge<4;++edge) {
+                float2 a=vertex_at(q,edge*2),b=vertex_at(q,((edge+1)&3)*2);
+                if((a.y>position.y)==(b.y>position.y))continue;
+                float hit=lerp(a.x,b.x,(position.y-a.y)/(b.y-a.y));
+                lo=min(lo,hit);hi=max(hi,hit);
+            }
+            float gap=((left?lo:hi)-position.x)*inward;
+            if(gap<=0 || gap>=nearest || hi-lo<max(6.0,gap))continue;
+            nearest=gap;selected=q;source=position.x+inward*gap*2;
+        }
+        if(selected!=0)break;
+    }
+    if(selected==0)return false;
+    return sample_quad(selected,float2(source,position.y),cell,color);
+}
 float4 main(Input input):SV_Target {
     if(aa_pass!=0) {
         float4 base=(aa_pass&1)!=0?edge_aa(input):picture.Load(int3(uint2(input.position.xy),0));
@@ -211,6 +292,18 @@ float4 main(Input input):SV_Target {
         uint id=S(start+i-1),q=S(5)+id*40;
         if(sample_quad(q,position,native_cell,color)) {
             if(S(q+25)&0x1000000)p=S(q+34)+(cell.y*w+cell.x)*12;
+            // Adjacent distorted sprites that sample the same texture can
+            // switch tile ownership inside a native dot. Keep that dot's
+            // original color at the join instead of sampling the other tile.
+            uint owner=S(p+8);
+            if(scale>1 && owner>0 && owner!=id+1 && owner<=S(3)) {
+                uint original=S(5)+(owner-1)*40;
+                const uint command_mask=0x10F0043; // Palette flag, command, SPD, and color calculation.
+                // Restoring a native sample here would put back the dots
+                // removed from the animated floor's GPU texture.
+                if(!S(q+37) && (S(q+25)&command_mask)==0x20000 && (S(original+25)&command_mask)==0x20000 &&
+                   S(q+22)==S(original+22)) return output_color(S(p));
+            }
             found=true;break;
         }
     }
@@ -219,10 +312,11 @@ float4 main(Input input):SV_Target {
     uint native_color=S(p),absent=S(p+1),fixed=S(p+2),rotation=S(p+9),info=S(11);
     if(info!=0 && rotation!=0 && scale>1) {
         uint original=0,enhanced=0;
-        float2 center=float2(int2(cell)-int2(int(S(9)),0));
-        float2 sample_position=(float2(pixel)+.5)/scale-.5-float2(int(S(9)),0);
+        // Subtract the wide origin in integer pixels before dividing by scale.
+        // A later float subtraction can select the adjacent RBG0 texel at 9x.
+        float2 center=float2(native_cell);
         // Retain native pixels when format/precision cannot reproduce the CPU sample.
-        if(rotation_sample(info,center,original) && original==(rotation&0xFFFFFF) && rotation_sample(info,sample_position,enhanced)) {
+        if(rotation_sample(info,center,original) && original==(rotation&0xFFFFFF) && rotation_sample(info,position,enhanced)) {
             uint roles=rotation>>24,effect=S(p+11),floor_color=enhanced;
             if(effect&32) {
                 floor_color=0;
@@ -237,8 +331,14 @@ float4 main(Input input):SV_Target {
             if(roles&4)fixed=(roles&8)?offset_color:enhanced;
         }
     }
+    // Odd-width 16:9 puts the extra column on the right.
+    int native_width=int(w)-2*origin-int(w&1);
+    if(!found && origin>0 && mode!=0 && (native_cell.x<0 || native_cell.x>=native_width))
+        found=terrain_margin(position,native_cell,origin,native_width,color);
     if(!found)return output_color(S(p+8)!=0?absent:native_color);
-    if(color&0x1000000)return output_color(absent);
+    // SPD clears expose the backdrop only where native VDP1 cleared the dot.
+    // A subpixel clear must not erase an opaque surface at the tile boundary.
+    if(color&0x1000000)return output_color(native_color);
     if(mode==0)return output_color(fixed);
     uint ratio=S(p+4),result=0;
     [unroll]for(int channel=0;channel<3;++channel) {

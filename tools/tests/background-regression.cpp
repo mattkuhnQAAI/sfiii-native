@@ -240,6 +240,30 @@ TEST(vdp1_corner_coverage_does_not_count_one_end_code_twice) {
     CHECK_EQ(vdp1_dot(4,2,false),0); // After second end code: not drawn.
 }
 
+TEST(vdp1_diagonal_rgb_spans_cover_interior_corners) {
+    for (int slope : {1, -1}) for (uint16_t calculation : {0, 2, 4, 6}) {
+        vdp1_init();
+        vdp1_gpu_available(false);
+        vdp1_render_scale(1);
+        vdp1_hd_collect(false);
+        std::memset(g_vdp1_vram, 0, sizeof g_vdp1_vram);
+        auto cmd = [](unsigned a, unsigned off, uint16_t v) { mem_wr(g_vdp1_vram, a+off, v, 2); };
+        cmd(0,0,9); cmd(0,20,319); cmd(0,22,223);
+        cmd(32,0,10);
+        cmd(64,0,2); cmd(64,4,0xA8 | calculation); // Distorted direct RGB, end codes disabled.
+        cmd(64,8,0x200); cmd(64,10,0x101); cmd(64,28,0x220);
+        const int xy[] = {0,24+6*slope,12,24+17*slope,19,24+20*slope,18,24};
+        for (int i=0;i<8;++i) cmd(64,12+2*i,xy[i]);
+        cmd(96,0,0x8000);
+        for (unsigned i=0;i<8;++i) mem_wr(g_vdp1_vram,0x1000+i*2,0x83E0,2);
+        for (unsigned i=0;i<4;++i) mem_wr(g_vdp1_vram,0x1100+i*2,0x4210,2);
+        const uint16_t expected = calculation & 2 ? 0x81E0 : 0x83E0;
+        vdp1_reg_write(4,1,2); vdp1_vblank_out();
+        for (int x=2;x<=6;++x) CHECK_EQ(vdp1_dot(x,24+(x+4)*slope,false),expected);
+        CHECK_EQ(vdp1_dot(1,24+20*slope,false),0);
+    }
+}
+
 TEST(vdp1_expansion_counts_source_end_codes_once) {
     for (bool flip : {false, true}) for (bool disable : {false, true}) {
         vdp1_init();
@@ -339,6 +363,59 @@ TEST(indexed_widescreen_geometry_records_palette_indices_and_transparency) {
     const auto& q=scene->quads[0];CHECK_EQ(bool(q.gpu_flags&0x1000000u),true);
     CHECK_EQ(q.gpu_eligible,false);CHECK_EQ(q.texture->raw[0],0);CHECK_EQ(q.texture->raw[1],0x4B01);
     vdp1_gpu_available(false);vdp1_render_scale(1);clear_sprite_fixture();
+}
+
+TEST(widescreen_records_direct_half_luminance_without_taking_native_ownership) {
+    for (unsigned calculation : {1u,2u,3u,5u,6u,7u}) {
+        clear_sprite_fixture();
+        vdp1_gpu_available(true);vdp1_render_scale(2);vdp1_hd_collect(true);
+        auto cmd=[](unsigned a,unsigned o,uint16_t v){mem_wr(g_vdp1_vram,a+o,v,2);};
+        cmd(0,0,9);cmd(0,20,319);cmd(0,22,223);
+        cmd(32,0,10); // Local coordinates persist across command lists.
+        cmd(64,0,2);cmd(64,4,0xA8|calculation);cmd(64,8,0x200);cmd(64,10,0x0101);
+        cmd(64,12,uint16_t(-3));cmd(64,16,5);cmd(64,20,5);cmd(64,22,5);
+        cmd(64,24,uint16_t(-3));cmd(64,26,5);cmd(64,28,0x220);
+        // An interior copy is native-only and does not need a second GPU record.
+        std::memcpy(g_vdp1_vram+96,g_vdp1_vram+64,32);
+        cmd(96,12,10);cmd(96,16,18);cmd(96,20,18);cmd(96,24,10);
+        cmd(128,0,0x8000);
+        for(unsigned i=0;i<8;++i)mem_wr(g_vdp1_vram,0x1000+i*2,0x83E0,2);
+        for(unsigned i=0;i<4;++i)mem_wr(g_vdp1_vram,0x1100+i*2,0x4210,2);
+        vdp1_reg_write(4,1,2);vdp1_vblank_out();
+        const auto scene=vdp1_hd_scene();CHECK_EQ(bool(scene),true);
+        const bool dimmed=(calculation&3)==2;
+        CHECK_EQ(scene->quads.size(),size_t(dimmed));
+        if(dimmed) {
+            CHECK_EQ(scene->quads.at(0).gpu_flags,0x200A8u|calculation);
+            CHECK_EQ(scene->quads.at(0).gpu_eligible,true);
+            CHECK_EQ(vdp1_dot(2,2,false),0x81E0);
+            CHECK_EQ(vdp1_dot(12,2,false),0x81E0);
+            CHECK_EQ(vdp1_hd_owner(2,2,false),0);
+        }
+        vdp1_gpu_available(false);vdp1_render_scale(1);clear_sprite_fixture();
+    }
+}
+
+TEST(folded_widescreen_quads_require_opaque_direct_color) {
+    for (uint16_t first : {0xFFFF,0,0x7FFF,0x1234}) {
+        clear_sprite_fixture();
+        vdp1_gpu_available(true);vdp1_render_scale(2);vdp1_hd_collect(true);
+        auto cmd=[](unsigned a,unsigned o,uint16_t v){mem_wr(g_vdp1_vram,a+o,v,2);};
+        cmd(0,0,9);cmd(0,20,319);cmd(0,22,223);
+        cmd(32,0,10);
+        cmd(64,0,2);cmd(64,4,0x28);cmd(64,8,0x200);cmd(64,10,0x0101);
+        cmd(64,12,uint16_t(-6));cmd(64,16,uint16_t(-2));
+        cmd(64,20,uint16_t(-6));cmd(64,24,uint16_t(-6));cmd(64,26,4);
+        cmd(96,0,0x8000);
+        for(unsigned i=0;i<8;++i)mem_wr(g_vdp1_vram,0x1000+i*2,i?0x83E0:first,2);
+        vdp1_reg_write(4,1,2);vdp1_vblank_out();
+        const auto scene=vdp1_hd_scene();CHECK_EQ(bool(scene),true);
+        CHECK_EQ(scene->quads.size(),size_t(1));
+        const auto& q=scene->quads.at(0);
+        CHECK_EQ(q.gpu_eligible,false);
+        CHECK_EQ(bool(q.gpu_flags&0x2000000u),first==0xFFFF);
+        vdp1_gpu_available(false);vdp1_render_scale(1);clear_sprite_fixture();
+    }
 }
 
 TEST(normal_sprite_flips_local_coordinates_and_transparency_agree) {
@@ -554,6 +631,64 @@ TEST(widescreen_colour_bitmap_extends_full_viewport_and_preserves_partial_masks)
     reg16(0xEC,0x401);CHECK_EQ(vdp2_compose_wide(wide),true);
     CHECK_EQ(wide.hd->composition[100*wide.w].mode,4u);
     vdp1_gpu_available(false);vdp1_render_scale(1);vdp1_hd_collect(false);vdp1_init();
+}
+
+TEST(return_from_targeting_preserves_terrain_beneath_extended_fog) {
+    clear_sprite_fixture();
+    vdp1_gpu_available(true);vdp1_render_scale(9);vdp1_hd_collect(true);
+    auto cmd=[](unsigned a,unsigned o,uint16_t v){mem_wr(g_vdp1_vram,a+o,v,2);};
+    cmd(0,0,9);cmd(0,20,319);cmd(0,22,223);cmd(32,0,10);
+    for(int i=0;i<8;++i)cmd(0x200,i*2,0x800F);
+    const int edges[]={-60,12,310,380};
+    for(int i=0;i<3;++i) {
+        unsigned at=64+i*32;cmd(at,0,2);cmd(at,4,0xA8);cmd(at,8,0x40);cmd(at,10,0x101);
+        const int xy[]={edges[i],10,edges[i+1],10,edges[i+1],16,edges[i],16};
+        for(int k=0;k<8;++k)cmd(at,12+k*2,xy[k]);
+    }
+    // Same source as the ground, used as an ordinary icon on top.
+    cmd(160,0,0);cmd(160,4,0xA8);cmd(160,8,0x40);cmd(160,10,0x101);
+    cmd(160,12,32);cmd(160,14,12);
+    // A folded wall intersects the ground. Its isolated native samples
+    // must use the same composition as the regular tile under the fog.
+    cmd(192,0,2);cmd(192,4,0xA8);cmd(192,8,0x40);cmd(192,10,0x101);
+    const int wall[]={110,10,118,10,110,10,110,16};
+    for(int k=0;k<8;++k)cmd(192,12+k*2,wall[k]);
+    cmd(224,0,0x8000);
+    vdp1_reg_write(4,1,2);vdp1_vblank_out();
+    rotation_bitmap();reg16(0x0E,0x1000);reg16(0xE0,0x2024);reg16(0xF0,2);
+    reg16(0xEC,0x450);reg16(0x10C,19);mem_wr(g_vdp2_vram,0x60000,0x7C00,2);
+    Frame native,wide,reference;
+    for(int priority:{1,3,1,3}) {
+        reg16(0xFC,priority);vdp2_compose(native);vdp2_compose_reference(reference);
+        const int at=12*native.w+64;
+        const auto& p=native.hd->composition[at];
+        CHECK_EQ(p.mode,reference.hd->composition[at].mode);
+        CHECK_EQ(p.rotation_second,reference.hd->composition[at].rotation_second);
+        const auto& fold=native.hd->composition[11*native.w+111];
+        CHECK_EQ(fold.owner,5u);
+        CHECK_EQ(fold.mode,reference.hd->composition[11*native.w+111].mode);
+        if(priority==1) {CHECK_EQ(p.mode,2u);CHECK_EQ(fold.mode,0x100u);continue;}
+        CHECK_EQ(fold.mode,6u);CHECK_EQ(fold.rotation_second,0x0000F8u);
+        CHECK_EQ(native.px[at],0x255D4Du);
+        const int icon=12*native.w+33;
+        CHECK_EQ(native.hd->composition[icon].mode,0x100u);
+        CHECK_EQ(native.hd->composition[icon].constant,native.px[icon]);
+        CHECK_EQ(reference.hd->composition[icon].constant,native.px[icon]);
+        CHECK_EQ(p.mode,6u);CHECK_EQ(p.rotation_second,0x0000F8u);
+        for(bool compact:{true,false}) {
+            CHECK_EQ(vdp2_compose_wide(wide,&native,compact),true);
+            for(int x:{0,wide.origin_x+64,wide.w-1}) {
+                const auto& dot=wide.hd->composition[12*wide.w+x];
+                CHECK_EQ(dot.mode,6u);CHECK_EQ(dot.constant,0x00F800u);
+                CHECK_EQ(dot.rotation_second,0x0000F8u);CHECK_EQ(dot.ratio,19u);
+            }
+        }
+    }
+    reg16(0xEC,0x410);vdp2_compose(native);
+    CHECK_EQ(native.hd->composition[12*native.w+64].mode,4u);
+    reg16(0xEC,0x450);reg16(0xE8,0x10);vdp2_compose(native);
+    CHECK_EQ(native.hd->composition[12*native.w+64].mode,0x100u);
+    vdp1_gpu_available(false);vdp1_render_scale(1);clear_sprite_fixture();
 }
 
 TEST(hires_rotation_metadata_is_optional_cached_and_rejects_unsupported_planes) {

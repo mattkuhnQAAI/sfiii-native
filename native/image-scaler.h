@@ -9,6 +9,7 @@
 
 namespace sf3 {
 enum class ImageFilter { Nearest, Bilinear, IntegerSmooth, Bicubic, Lanczos };
+enum class CrtPreset { Off, Soft, Strong, Pvm };
 class ImageScaler {
     SDL_Texture* intermediate_=nullptr;
     int width_=0,height_=0;
@@ -17,6 +18,7 @@ class ImageScaler {
     SDL_GPUShader* shader_=nullptr;
     SDL_GPURenderState* state_=nullptr;
     SDL_Texture *composed_=nullptr,*horizontal_=nullptr,*filtered_=nullptr;
+    SDL_Texture* crt_input_=nullptr;
     bool advanced_active_=false;
     static bool target(SDL_Renderer* renderer,SDL_Texture*& texture,int w,int h) {
         float oldw=0,oldh=0;if(texture)SDL_GetTextureSize(texture,&oldw,&oldh);
@@ -29,7 +31,7 @@ class ImageScaler {
         if(state_ && renderer==gpu_renderer_)return true;
         if(gpu_renderer_ && gpu_renderer_!=renderer)return SDL_SetError("Release display filter before changing renderer");
         device_=SDL_GetGPURendererDevice(renderer);
-        if(!device_)return SDL_SetError("Bicubic and Lanczos require the GPU renderer");
+        if(!device_)return SDL_SetError("Display shaders require the GPU renderer");
         const char* override_dir=std::getenv("SF3_GPU_SHADER_DIR");
         const std::string directory=override_dir?override_dir:std::string(SDL_GetBasePath())+"shaders";
         FragmentShader code;if(!code.read(device_,directory,"display-filter"))return false;
@@ -78,29 +80,57 @@ public:
     void release_integer() {
         if(intermediate_)SDL_DestroyTexture(intermediate_);intermediate_=nullptr;width_=height_=0;
     }
-    void release_advanced() {
+    void release_advanced_targets() {
         for(auto** texture:{&composed_,&horizontal_,&filtered_}) {if(*texture)SDL_DestroyTexture(*texture);*texture=nullptr;}
+    }
+    void release() {
+        release_integer();release_advanced_targets();
+        if(crt_input_)SDL_DestroyTexture(crt_input_);crt_input_=nullptr;
         if(state_)SDL_DestroyGPURenderState(state_);state_=nullptr;
         if(shader_)SDL_ReleaseGPUShader(device_,shader_);shader_=nullptr;device_=nullptr;gpu_renderer_=nullptr;
     }
-    void release() {release_integer();release_advanced();}
     int intermediate_width() const {return width_;}
     int intermediate_height() const {return height_;}
     bool advanced_active() const {return advanced_active_;}
     bool draw(SDL_Renderer* renderer,SDL_Texture* base,SDL_Texture* overlay,
-              const SDL_FRect& destination,ImageFilter filter) {
+              const SDL_FRect& destination,ImageFilter filter,CrtPreset crt=CrtPreset::Off,int native_lines=0) {
         if(!base || !std::isfinite(destination.w) || !std::isfinite(destination.h) || destination.w<=0 || destination.h<=0)
             return SDL_SetError("Invalid presentation dimensions");
+        if(crt!=CrtPreset::Off && native_lines>0 && draw_crt(renderer,base,overlay,destination,filter,crt,native_lines))return true;
+        if(crt_input_)SDL_DestroyTexture(crt_input_);crt_input_=nullptr;
+        return draw_scaled(renderer,base,overlay,destination,filter);
+    }
+private:
+    bool draw_crt(SDL_Renderer* renderer,SDL_Texture* base,SDL_Texture* overlay,const SDL_FRect& destination,
+                  ImageFilter filter,CrtPreset crt,int native_lines) {
+        const auto limit=SDL_GetNumberProperty(SDL_GetRendererProperties(renderer),SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER,8192);
+        if(destination.w>limit || destination.h>limit || double(destination.w)*destination.h>40000000 || !initialize(renderer))return false;
+        const int w=int(std::ceil(destination.w)),h=int(std::ceil(destination.h));
+        if(!target(renderer,crt_input_,w,h) || !SDL_SetTextureScaleMode(crt_input_,SDL_SCALEMODE_NEAREST))return false;
+        auto* previous=SDL_GetRenderTarget(renderer);
+        if(!SDL_SetRenderTarget(renderer,crt_input_))return false;
+        const SDL_FRect input_rect{0,0,float(w),float(h)};
+        const bool scaled=draw_scaled(renderer,base,overlay,input_rect,filter) ||
+                          (filter!=ImageFilter::Bilinear && draw_scaled(renderer,base,overlay,input_rect,ImageFilter::Bilinear));
+        if(!SDL_SetRenderTarget(renderer,previous) || !scaled)return false;
+        const float values[]={float(w),float(h),destination.w,destination.h,0,0,float(native_lines),float(crt)};
+        const bool drawn=SDL_SetGPURenderStateFragmentUniforms(state_,0,values,sizeof values) &&
+                         SDL_SetGPURenderState(renderer,state_) && SDL_RenderTexture(renderer,crt_input_,nullptr,&destination);
+        const bool restored=SDL_SetGPURenderState(renderer,nullptr);
+        return drawn && restored;
+    }
+    bool draw_scaled(SDL_Renderer* renderer,SDL_Texture* base,SDL_Texture* overlay,
+                     const SDL_FRect& destination,ImageFilter filter) {
         advanced_active_=false;
         if(filter==ImageFilter::Bicubic || filter==ImageFilter::Lanczos) {
             release_integer();
             advanced_active_=advanced(renderer,base,overlay,destination,filter);return advanced_active_;
         }
         if(filter!=ImageFilter::IntegerSmooth) {
-            release();return layers(renderer,base,overlay,destination,
+            release_integer();release_advanced_targets();return layers(renderer,base,overlay,destination,
                 filter==ImageFilter::Nearest?SDL_SCALEMODE_NEAREST:SDL_SCALEMODE_LINEAR);
         }
-        release_advanced();
+        release_advanced_targets();
         float sw=0,sh=0;if(!SDL_GetTextureSize(base,&sw,&sh) || sw<=0 || sh<=0)return false;
         // Downscaling and less-than-2x enlargement need no intermediate allocation.
         const auto limit=SDL_GetNumberProperty(SDL_GetRendererProperties(renderer),SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER,8192);

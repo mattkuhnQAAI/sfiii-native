@@ -132,6 +132,18 @@ AI scene and artwork uploads also reuse a cycling staging buffer. A growing artw
 
 ## Widescreen research branch
 
+### Shared terrain rendering
+
+Apply rendering fixes in the shared runtime for all three scenarios. Match VDP1 draw modes, textures and viewport bounds. Keep address-dependent changes guarded by verified code and caller identities for each edition.
+
+The extra columns in both 16:10 and 16:9 can draw direct RGB half-luminance terrain during attack and spell selection. The shader clamps Gouraud shading in RGB555 before halving each channel. Dimmed terrain retains its native center. For opaque folded tiles the shader uses the last covering texture row in VDP1 draw order. A missing command can still leave a gap near the outer edge. Shadows, half-transparency and masked folds need separate handling.
+
+Cancelling targeting can move RBG0 fog above the terrain. For weighted extended blending, the GPU combines the sprite with the third layer or back screen before applying the fog. This keeps the wide columns and filtered ground visible. Undimmed opaque folds with this composition also use subpixel coverage in the center so their edges meet neighboring terrain. Ordinary icons and unsupported effects keep native samples. Test both directions of the priority change and compare the HUD with the original frame.
+
+For regression checks, run the background and GPU renderer tests. Compare local captures from each scenario at the same scale and backend using `render_dump_gpu` with `--redraw --gpu-scale 9`, then repeat with `--wide-compact` and `--wide`. Check the central pixels against the same build's 4:3 output and inspect both sides for missing terrain. Compare headless video dumps to a headless baseline. Capture issue records the displayed framebuffer while the command-line dump can contain the next draw buffer. Keep both references and all replay inputs outside the checkout.
+
+### Earlier visibility experiments
+
 The `codex/widescreen` branch investigates expanding the existing experimental 16:9 view. The runtime currently expands selected background windows and renders eligible submitted quads in the extra columns; game-side visibility and projection remain unchanged. A missing object may be omitted by the game, clipped in a submitted command, hidden by a background/window, or affected by an unsupported composition path. Establish the cause for each captured example before changing a boundary. Menus and intentional masks require separate handling.
 
 A Scenario 2 church movement replay was checked at 5× using the existing Vulkan renderer and optional General artwork. At one matched frame, the 1600×1200 4:3 image was pixel-identical to the central region of the 2135×1200 widescreen capture. In two alternating 536-field tests without screenshot readback, 4:3 measured 59.840/59.844 fields per second and widescreen measured 59.678/59.777, with zero recorded audio underruns. One test with a synchronous screenshot readback showed substantially worse widescreen performance, so capture-related stalls must be measured separately. These are short tests of one scene, not full-game results; captures and player data remain external.

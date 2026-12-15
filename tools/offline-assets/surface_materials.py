@@ -8,6 +8,9 @@ import re
 import struct
 
 
+SHIPPED_CATALOG = Path(__file__).resolve().parents[2] / "profiles" / "surface-materials.txt"
+
+
 def fingerprint(width, height, rgba):
     mask = (1 << 64) - 1
 
@@ -67,13 +70,19 @@ def collect(receipt_dirs, stores):
     return sets
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--receipts", type=Path, action="append", required=True)
     parser.add_argument("--assets", type=Path, action="append", required=True)
     parser.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args()
+    parser.add_argument("--require-all-scenarios", action="store_true",
+                        help="Require verified materials from Scenarios 1, 2 and 3 when staging a release catalog")
+    args = parser.parse_args(argv)
     materials = collect(args.receipts, args.assets)
+    if args.require_all_scenarios or args.out.resolve() == SHIPPED_CATALOG.resolve():
+        missing = [f"Scenario {scenario}" for scenario in (1, 2, 3) if not materials.get(scenario)]
+        if missing:
+            parser.error("no verified map surfaces remain after exclusions for " + ", ".join(missing))
     if not any(materials.values()):
         parser.error("no verified map surfaces in the supplied receipts")
     for scenario, keys in materials.items():

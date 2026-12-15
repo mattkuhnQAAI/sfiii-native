@@ -69,6 +69,41 @@ int main(int argc,char** argv) {
         if(!scaler.draw(renderer,source,nullptr,{1,1,1,1},mode))return 25;
         auto small=read();if(((small[1*7+1]>>16)&255)<125 || ((small[1*7+1]>>16)&255)>130)return 26;
     }
+    if(gpu) {
+        auto* crt_target=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,26,26);
+        const uint32_t gray[]={0xFFC0C0C0,0xFFC0C0C0,0xFFC0C0C0,0xFFC0C0C0};
+        if(!crt_target || !SDL_UpdateTexture(source,nullptr,gray,8) || !SDL_SetRenderTarget(renderer,crt_target))return 29;
+        std::vector<std::vector<uint32_t>> presets;
+        for(auto preset:{sf3::CrtPreset::Off,sf3::CrtPreset::Soft,sf3::CrtPreset::Strong,sf3::CrtPreset::Pvm,sf3::CrtPreset::Off}) {
+            SDL_SetRenderDrawColor(renderer,255,0,255,255);SDL_RenderClear(renderer);
+            if(!scaler.draw(renderer,source,nullptr,{1,1,24,24},sf3::ImageFilter::Nearest,preset,4) ||
+               SDL_GetRenderTarget(renderer)!=crt_target)return 30;
+            presets.push_back(read());
+            if(presets.back().size()!=26*26)return 31;
+            for(int y=0;y<26;++y)for(int x=0;x<26;++x)
+                if((x==0 || x==25 || y==0 || y==25) && (presets.back()[y*26+x]&0xFFFFFF)!=0xFF00FF)return 32;
+        }
+        for(size_t i=0;i<4;++i)for(size_t j=i+1;j<4;++j)if(presets[i]==presets[j])return 33;
+        if(presets.front()!=presets.back())return 34;
+        // Attenuation and gain should balance over complete scanline and grille
+        // periods in the midtones, with no color channel favored.
+        for(size_t mode:{1u,2u,3u})for(int shift:{0,8,16}) {
+            int energy=0;
+            for(int y=1;y<25;++y)for(int x=1;x<25;++x) {
+                const int channel=(presets[mode][y*26+x]>>shift)&255;
+                energy+=channel*channel;
+            }
+            if(std::abs(double(energy)/(24*24)-192*192)>600)return 38;
+        }
+        const auto& pvm=presets[3];
+        if(pvm[3*26+2]==pvm[3*26+3] || pvm[3*26+2]!=pvm[3*26+5] ||
+           pvm[3*26+2]!=pvm[9*26+2] || pvm[3*26+2]==pvm[1*26+2])return 35;
+        if(!scaler.draw(renderer,source,nullptr,{1,1,4,4},sf3::ImageFilter::Lanczos,sf3::CrtPreset::Pvm,4))return 36;
+        const auto small=read();
+        for(int y=1;y<5;++y)for(int x=1;x<5;++x)if((small[y*26+x]&0xFFFFFF)!=0xC0C0C0)return 37;
+        SDL_SetRenderTarget(renderer,output);SDL_DestroyTexture(crt_target);
+        std::puts("PASS: CRT presets, physical RGB grille, source scanline phase and exact Off restore");
+    }
     scaler.release();SDL_SetRenderTarget(renderer,nullptr);
     SDL_DestroyTexture(output);SDL_DestroyTexture(overlay);SDL_DestroyTexture(source);
     SDL_DestroyRenderer(renderer);backend.destroy_device();SDL_DestroyWindow(window);SDL_Quit();

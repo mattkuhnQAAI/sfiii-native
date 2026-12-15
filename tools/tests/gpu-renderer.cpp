@@ -23,6 +23,53 @@ static HdQuad quad(std::initializer_list<uint16_t> raw,int w,int h,int x0,int y0
 static Frame rendered(sf3::GpuRenderer& gpu,const Frame& f,int scale) {
     check(gpu.render(f,scale)!=nullptr,"GPU render failed");Frame result;check(gpu.capture(result),"GPU readback failed");return result;
 }
+
+static void animated_floor_edges(sf3::GpuRenderer& gpu) {
+    constexpr uint16_t ground = 0xA529;
+    auto frame = fixture(78, 26);
+    auto tile = quad({}, 24, 24, 0, 0, 24, 24);
+    tile.gpu_flags = 0x21428;
+    tile.clip[4] = frame.w - 1;
+    tile.clip[5] = frame.h - 1;
+    auto& pixels = tile.texture->raw;
+    pixels.assign(24 * 24, ground);
+    frame.hd->quads.push_back(tile);
+    for (int i = 0; i < 4; ++i) tile.xy[2*i] += 24;
+    frame.hd->quads.push_back(tile);
+    // Deliberately disagree with the GPU at the shared edge.
+    for (int y = 0; y < 24; ++y) frame.hd->composition[y*frame.w+24].owner = 1;
+    // An ordinary sprite referencing the very same texture must keep the
+    // original dots, regardless of the map material catalog or draw order.
+    auto sprite=quad({},24,24,52,0,75,23);
+    sprite.texture=tile.texture;
+    frame.hd->quads.push_back(sprite);
+    for (uint16_t shade : {0x8421, 0xE318}) {
+        for (int row = 1; row < 24; row += 2) {
+            const int x = (row == 3 || row == 13 || row == 15) ? 23 : 22;
+            pixels[24*row+x] = shade + (row == 3 ? 1 : row == 1 || x == 23 ? 33 : 0);
+        }
+        const auto source = pixels;
+        gpu.surface_filter(false);
+        const auto plain = rendered(gpu, frame, 4);
+        const auto original = rendered(gpu, frame, 1);
+        gpu.surface_filter(true);
+        const auto filtered = rendered(gpu, frame, 4);
+        check(plain.px != filtered.px, "Animated floor correction must activate in both phases");
+        check(rendered(gpu, frame, 1).px == original.px, "Animated floor changed at 1x");
+        for (int y = 2; y < 98; ++y) for (int x = 2; x < 194; ++x)
+            check(filtered.px[y*filtered.w+x] == rgb555(ground), "Dotted tile edge survived filtering");
+        const auto high=rendered(gpu,frame,9);
+        check(high.px[9*high.w+9*74]==rgb555(shade+33),"Corrected terrain contaminated a shared sprite");
+        check(high.px[9*high.w+9*23]==rgb555(ground),"9x terrain retained animated edge");
+        check(source == pixels, "Filtering mutated source texture");
+        pixels[22+24] = ground;
+        auto partial = rendered(gpu, frame, 4);
+        gpu.surface_filter(false);
+        check(rendered(gpu, frame, 4).px == partial.px, "Partial pattern triggered edge correction");
+    }
+    gpu.surface_filter(true);
+}
+
 int main(int argc,char** argv) {
     if(argc<3 || argc>4)return 2;
     namespace fs=std::filesystem;fs::create_directories(argv[1]);
@@ -34,6 +81,8 @@ int main(int argc,char** argv) {
         check(scratch && SDL_SetRenderTarget(renderer,scratch),"Offscreen fixture render target");
         std::printf("GPU %s: %s\n",gpu.backend(),gpu.adapter());
         unsigned cases=0;
+        animated_floor_edges(gpu);
+        ++cases;
         {
             auto f=fixture(12,6);
             auto wall=quad({0x801F,0xFC00},2,1,1,1,10,4);
@@ -87,6 +136,53 @@ int main(int argc,char** argv) {
             check(out.px[2*16+5]==0x112233,"Indexed geometry must preserve native pixels");
             auto front=quad({0x83E0},1,1,-2,0,5,3);front.gpu_flags|=2u<<16;f.hd->quads.push_back(front);
             out=rendered(gpu,f,2);check(out.px[2*16+1]==0x00FF00,"Later RGB geometry must retain its own composition");
+            ++cases;
+        }
+        for(int scale:{1,2,9}) {
+            auto f=fixture(8,4);f.origin_x=2;f.native_w=4;
+            auto q=quad({uint16_t(0x8000|(1<<10)|(17<<5)|31)},1,1,-2,0,5,3);
+            q.gpu_flags=0x2142E;
+            q.clip[0]=q.clip[4]=q.clip[5]=3;
+            for(int i=0;i<4;++i) {
+                q.shade[3*i]=24;q.shade[3*i+1]=-16;q.shade[3*i+2]=-24;
+            }
+            f.hd->quads.push_back(q);
+            auto out=rendered(gpu,f,scale);
+            auto at=[&](int x){return out.px[(scale+scale/2)*out.w+x*scale+scale/2];};
+            check(at(1)==0x783800 && at(6)==0x783800,"Clamp shaded RGB555 before half-luminance on both sides");
+            check(at(2)==0x112233 && at(5)==0x112233,"Targeting must preserve the original center");
+            f.hd->quads[0].clip[4]=2;
+            out=rendered(gpu,f,scale);
+            check(at(1)==0x112233 && at(6)==0x112233,"Preserve partial user clipping on dimmed terrain");
+            ++cases;
+        }
+        {
+            auto f=fixture(18,5);f.origin_x=7;f.native_w=4;
+            auto q=quad({0x801F,0x83E0},1,2,-6,0,-2,4);
+            // A and C coincide. Both v=.25 and v=.75 cover (-5.25,.75).
+            q.xy[4]=-6;q.xy[5]=0;
+            q.gpu_flags=0x2020028u;q.gpu_eligible=false;
+            f.hd->quads.push_back(q);
+            auto out=rendered(gpu,f,2);
+            check(out.px[2*out.w+4]==0x00FF00,"Last covering row wins on folded opaque terrain");
+            check(out.px[6*out.w+8]==0x112233,"Folded terrain must not fill its bounding box");
+            ++cases;
+        }
+        {
+            auto f=fixture(6,5);f.native_w=6;
+            auto q=quad({0x801F,0x83E0},1,2,0,0,4,4);
+            q.xy[4]=q.xy[5]=0;
+            q.gpu_flags=0x2020028u;q.gpu_eligible=false;
+            f.hd->quads.push_back(q);
+            auto& dot=f.hd->composition[f.w+1];dot.owner=1;
+            auto sample=[&] {auto out=rendered(gpu,f,2);return out.px[2*out.w+2];};
+            check(sample()==0x112233,"Native fold without an overlay must stay protected");
+            dot.mode=6;dot.ratio=31;dot.rotation_second=0x0000F8;
+            check(sample()==0x007E7C,"Fogged fold must blend the last covering row with the back screen");
+            dot.mode=4;
+            check(sample()==0x00FF00,"Unmixed second screen must retain the folded surface");
+            f.hd->quads[0].gpu_flags|=2;
+            check(sample()==0x112233,"Dimmed fold must keep the native center");
             ++cases;
         }
         {
@@ -314,6 +410,31 @@ int main(int argc,char** argv) {
                 f.px[y*4+x]=expected(float(x));auto& e=f.hd->composition[y*4+x];e.rotation=0x03000000|f.px[y*4+x];
             }
             check(rendered(gpu,f,1).px==f.px,"Rotation enhancement changed 1x output");
+            if(bitmap && colors==1 && !flip) {
+                // At 9x, subtracting a wide margin after float division can
+                // move a sample across an integer texel boundary.
+                for(int y=0;y<5;++y)r->rows[y*4+2]=9;
+                auto rotated=[&](int width) {
+                    auto plane=fixture(width,4);plane.native_w=320;plane.origin_x=(width-320)/2;
+                    plane.rotation=r;
+                    for(int y=0;y<4;++y)for(int x=0;x<width;++x) {
+                        int i=y*width+x;
+                        plane.px[i]=palette[(9*(x-plane.origin_x))&3];
+                        plane.hd->composition[i].rotation=0x03000000|plane.px[i];
+                    }
+                    return rendered(gpu,plane,9);
+                };
+                const auto center=rotated(320);
+                check(center.px[0]!=center.px[1],"Rotation test must exercise subpixel samples");
+                for(int width:{384,427}) {
+                    const auto wide=rotated(width);
+                    for(int y=0;y<center.h;++y)for(int x=0;x<center.w;++x)
+                        check(center.px[y*center.w+x]==wide.px[y*wide.w+x+(width-320)/2*9],
+                              "Wide RBG0 origin shifted a center texel at 9x");
+                    ++cases;
+                }
+                for(int y=0;y<5;++y)r->rows[y*4+2]=2;
+            }
             for(int scale:{2,4,5,9}) {
                 auto out=rendered(gpu,f,scale);
                 for(int y=0;y<out.h;++y)for(int x=0;x<out.w;++x)
@@ -418,7 +539,15 @@ int main(int argc,char** argv) {
             std::printf("PASS: native, 4x and 5x GPU snapshot round trip\n");
             Frame reference;vdp2_compose_reference(reference);
             check(source.px==reference.px && source.hd && reference.hd && source.hd->composition.size()==reference.hd->composition.size(),"Optimized composition changed native pixels");
-            check(std::memcmp(source.hd->composition.data(),reference.hd->composition.data(),source.hd->composition.size()*sizeof(GpuPixel))==0,"Optimized metadata differs from reference");
+            for(size_t i=0;i<source.hd->composition.size();++i) {
+                const auto& a=source.hd->composition[i];
+                const auto& b=reference.hd->composition[i];
+                if(!std::memcmp(&a,&b,sizeof(GpuPixel)))continue;
+                std::fprintf(stderr,"Composition mismatch at %d,%d: mode %u/%u, owner %u/%u, constant %06X/%06X, absent %06X/%06X, ratio %u/%u, lower %06X/%06X\n",
+                    int(i%source.w),int(i/source.w),a.mode,b.mode,a.owner,b.owner,a.constant,b.constant,
+                    a.absent,b.absent,a.ratio,b.ratio,a.rotation_second,b.rotation_second);
+                check(false,"Optimized metadata differs from reference");
+            }
             check(source.hd->visible==reference.hd->visible && source.hd->fingerprint==reference.hd->fingerprint && source.hd->geometry==reference.hd->geometry,"Parallel raster rows changed ordered provenance");
             check(source.hd->effects.size()==reference.hd->effects.size() && std::memcmp(source.hd->effects.data(),reference.hd->effects.data(),source.hd->effects.size()*sizeof(HdEffect))==0,"Parallel raster rows changed effects");
             auto same_video=[&](const Frame& a,const Frame& b) {

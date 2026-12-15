@@ -1,61 +1,46 @@
 # Shining Force III Recomp — Scenarios 1, 2 & 3
 
-**Shining Force III Recomp (Shining Force 3 Recomp)** is an experimental native PC static recompilation of Sega Saturn's **Shining Force III**. It supports the original USA Scenario 1 and selected translated editions of Scenarios 1–3 through exact-content disc profiles. The application generates C++ from your own disc's SH-2 code and compiles it locally using bundled tools. The runtime supplies Saturn graphics, sound, storage and other hardware services. This is a static recompilation, rather than a byte-matching source decompilation.
+Play Sega Saturn’s **Shining Force III** on Windows, Linux and Apple Silicon Macs. The launcher turns the SH-2 code on your own supported disc into a native game build. Preparation runs locally with bundled tools. You only need a CUE with its BIN tracks or a CHD.
 
-## Latest release improvements — v0.9.5
+## Latest improvements on main
 
-- **16:10 is the first widescreen option.** It shows more scenery than 4:3 while exposing less terrain draw-in at the sides. The Graphics menu still offers 16:9, and existing aspect-ratio preferences carry over.
-- **Floor and wall filtering.** Enable it in the Graphics menu at 2× or higher to smooth supported map textures across Scenarios 1–3. Character sprites and the HUD retain their original sharp sampling. Preparation includes the material fingerprints, so the filter works with original graphics without an optional artwork pack.
-- **Runtime fixes from PR #28.** VDP2 line zoom uses unsigned values, backup formatting is transactional, and Windows backup-file replacement is safer.
+- **Widescreen battles** keep terrain visible through fog when you target a spell or cancel an attack. The renderer extends nearby floor and wall textures into small gaps at the edges of 16:10 and 16:9 views.
+- **Cleaner terrain** reduces black seams and dotted outlines on animated ground as the camera rotates. Floor and wall filtering keeps character sprites and menus sharp.
+- **CRT filters** add Soft, Strong and PVM presets under **Graphics → CRT filter**. Switch to Off for the original presentation.
 
-## Previous improvements — v0.9.4
-
-- **Sharper Windows launcher.** Native system-DPI rendering, higher-contrast panels and text, and clean cover scaling.
-- **Cover art in every download.** The four covers are included on Windows, Linux x86-64, and Apple Silicon. Linux and macOS also get clickable scenario covers. The Premium Disc tile remains reserved.
-- **Launcher-only update.** Existing v0.9.3 game preparations can be reused on the same computer by selecting the same disc and game-data folder.
-
-## Previous improvements — v0.9.3
-
-- **New Windows launcher.** Scenario cards, a fairy selection cursor, separate save folders, and a dedicated optional graphics row. The Premium Disc card is reserved for future support.
-- **Clearer Windows Save Manager.** Separate import and export buttons, direct cartridge/internal memory selection, and a shortcut to open the save folder.
-- **Disc compatibility tools.** Windows can compile and boot-test a disc in an isolated folder when its boot and program files match a reviewed mapping. The identification report supports a local Redump DAT. Reviewed profiles can cover images with matching game data and different CD audio fingerprints.
-- **Experimental original Japanese Scenario 3.** GS-9203 V1.001 is registered, with local opening-route evidence. Broader gameplay still needs validation.
-- **Updated downloads for Windows x64, Linux x86-64, and Apple Silicon.** This release introduced the Windows Save Manager window.
-
-## Previous improvements — v0.9.2
-
-- **Clearer save locations.** Choose and open the folder containing each game's ordinary saves and quick states; changing the folder does not move progress.
-- **Widescreen rendering improvements.** The GPU renderer handles more indexed sprites at the edges and improves selected color-composition cases. Game-side object culling and some effects remain limited.
-- **One more experimental Scenario 3 translation profile.** A newly patched v25.1 image reached the harbor transition that failed with an earlier damaged image. Its intro and selected routes were exercised; several comparisons against the earlier disc differ and broader gameplay remains unvalidated.
-
-## Previous improvements — v0.9.1
-
-- **More reliable loading and transitions.** Improved Saturn memory mirroring, native returns across overlay calls, and discovery of scene callbacks. CD status replies include the full drive status.
-- **Safer saves and state restoration.** Backup memory is flushed before replacement. Native states preserve overlay headers when saved between a load and the first call into the overlay.
-- **Less work per frame.** The runtime caches overlay lookups and distributes background composition more evenly across CPU workers. A sound DSP fix also keeps reserved register writes from overwriting delay taps.
-- **Seven additional exact disc profiles.** Three Translation Project v25.1 revisions and four default V25+ add-on combinations are registered for experimental use.
-- **Updated Windows x64, Linux x86-64, and Apple Silicon builds.** Thanks to [damiantw](https://github.com/damiantw) for the community contributions.
-
-The display options introduced in v0.9.0 remain available, including 9× rendering, four-sample supersampling, five scaling filters, vertex precision, and sharper supported backgrounds. **Use original graphics (AI graphics Off) with 16:9.** Optional AI artwork can misalign or pop in widescreen.
-
-See the [v0.9.2 release notes](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.2), [v0.9.1 notes](docs/release-v0.9.1.md), [community PR review](docs/pr-review-2026-11.md), and [display controls](docs/USAGE.md#display).
+These changes are in the source tree. The packaged downloads below are **v0.9.5**.
 
 ## Downloads
 
-The latest release is [**v0.9.5**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.5). Extract the complete application archive. **Prepare game** uses the bundled tools.
+[Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-win64.zip) · [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-linux-x86_64.tar.gz) · [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-darwin-aarch64.tar.gz)
 
-| Platform | Download | Validation scope |
-| --- | --- | --- |
-| Windows 10/11 x64 | [Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-win64.zip) | The local route suite covers selected Scenario 3 movement and checkpoint fixtures. |
-| Linux x86-64 | [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-linux-x86_64.tar.gz) | Portable builds use synthetic validation. |
-| Apple Silicon macOS 13+ | [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-darwin-aarch64.tar.gz) | Portable builds use synthetic validation. The app is ad-hoc signed. |
-| Optional Windows graphics builder | [Separate builder ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/builder-v0.9.3/SFIII-Offline-Graphics-Builder-0.9.3-Windows-x64.zip) | Builds experimental artwork locally from your own discs. In-game artwork checks are strongest in Scenario 2; AI widescreen remains unsupported. |
+[Release notes and checksums](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.5) · [All releases](https://github.com/mattkuhnQAAI/sfiii-native/releases) · [Windows setup](docs/DESKTOP.md) · [Linux and macOS setup](docs/POSIX.md)
 
-Checksums and platform validation summaries accompany the release. Builds contain **no disc images, BIOS, extracted assets, generated game programs, artwork packs or saves**. No BIOS is required by this runtime. Complete campaigns and hardware-faithful rendering/audio have not been fully validated.
+## Playing and updating
+
+1. Extract the entire archive and open **SFIII Native**.
+2. Choose your scenario, disc image and a writable game-data folder for that edition.
+3. Select **Prepare game**. Once preparation finishes, select **Play**.
+
+**Updating from an older build?** Use an ordinary in-game save, select the same disc and game-data folder, then prepare again. Quick states and replay checkpoints depend on the original build and disc. Keep that build if you still need them.
+
+![Experimental original-graphics widescreen](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.4.0-preview1/screenshot-scenario2-widescreen-5x.png)
+
+## Highlights
+
+- **Graphics** — Render at up to 9×, with optional 4× supersampling, vertex precision and five scaling filters. Try 5× with 16:10 and original graphics first. The other aspect options are 4:3 and 16:9.
+- **Controllers** — Set up and test a PlayStation, Xbox, Saturn USB or generic controller.
+- **Game saves** — Import and export BIN and YSBAK files in the Windows Save Manager. Internal and cartridge memory are stored separately. Compatible Saroo editors can use exported ordinary saves.
+- **Shortcuts** — F5 saves a state, F9 restores it, F6 cycles speed, F8 captures an issue, F10 hides the toolbar and F11 toggles fullscreen.
+
+[Controls and settings](docs/USAGE.md) · [Build from source](docs/BUILDING.md)
 
 ## Registered game editions
 
-v0.9.3 registers **15 exact-content profiles**, including eight experimental registrations from v0.9.1 and v0.9.2 and one new experimental profile. Disc identification was checked locally for the original six and the new Scenario 3 variant. The existing-edition route results below include earlier releases. v0.9.3 adds local evidence for the original Japanese Scenario 3 edition. A filename or translation-version label alone does not establish compatibility.
+The launcher recognizes selected original and translated discs across all three scenarios. It checks disc contents, so different patches with the same version label can produce different results. The Premium Disc is reserved for future support.
+
+<details>
+<summary>View the 15 registered profiles and testing history</summary>
 
 | Game and registered edition | Windows evidence |
 | --- | --- |
@@ -73,34 +58,18 @@ v0.9.3 registers **15 exact-content profiles**, including eight experimental reg
 | V25.1 + V25+ default add-ons — Scenario 1 USA, Scenario 2 V1.003/V2.000, Scenario 3 Redump | Four experimental exact profiles from contributor PR #19. Experimental; another add-on selection produces a different identity and remains unregistered. Maintainer disc/gameplay fixtures unavailable. |
 | Premium Disc / unregistered revisions | No profile. Deferred until separately identified and tested. |
 
-The launcher separates original USA Scenario 1, translated Scenario 1, translated Scenario 2 and translated Scenario 3, each with independent game-data paths. Unknown revisions produce a local `unregistered-disc.json` report without replacing progress or builds. Native compilation uses reviewed executable mappings. A Windows compatibility test can use a matching boot and program mapping in an isolated folder. Static compilation, emission, executed routes and hardware fidelity are separate claims.
+Windows can test compatible program mappings in an isolated folder. Unknown revisions produce a local `unregistered-disc.json` report.
 
-## Playing and updating
-
-1. Extract the **whole archive** into a new application folder. Open **SFIII Native.exe** on Windows, **SFIII Native** on Linux, or **SFIII Native.app** on Apple Silicon macOS.
-2. Choose the scenario, your supported **CUE or CHD**, and a separate writable game-data folder. Keep a CUE's BIN tracks beside it.
-3. Click **Prepare game**, wait for automatic local preparation, then **Play**. Keep the application folder: it contains tools used by preparation and save import.
-4. For 16:9, leave **AI graphics Off**. Start with 5× and SSAA Off, then increase quality if performance permits.
-
-To update to v0.9.5, select the same disc and game-data folder and click **Prepare game**. Ordinary saves stay in the selected game-data folder. **Native quick states and replay checkpoints are build/disc-specific.** Keep the previous application and prepared build if you still use those states. Use an ordinary in-game save to continue in the new build.
-
-Controllers include SDL mappings for PlayStation, Xbox and generic devices, plus a binding/test utility for Saturn USB and other pads. The Saturn USB pad has physical local validation; that does not certify every controller model. **F5/F9** save/load native states, **F6** cycles game speed, **F8** captures an issue, **F10** toggles the toolbar, and **F11** toggles fullscreen. Escape opens the menu.
-
-The save manager **imports and exports individual BIN/YSBAK saves** for compatible emulator/Saroo workflows. Internal memory and cartridge memory are separate persistent backup files. Exported ordinary saves can be used with compatible Saroo save editors; native quick states cannot be loaded on a Saturn. Back up progress before importing or switching editions. See [controls, saves and display](docs/USAGE.md).
-
-Platform details: [Windows setup](docs/DESKTOP.md), [Linux/Apple Silicon setup](docs/POSIX.md), [developer source builds](docs/BUILDING.md).
+</details>
 
 ## Optional local AI artwork
 
-The separate Windows builder uses your own Vulkan GPU to generate **Animated / Illustrated / General** artwork from original or translated Scenario 1–3 discs without requiring a native disc profile. Extraction, inference and packaging run locally, with resumable work, cached GPU results and indexed packs. First-run setup downloads verified upstream tools; subsequent processing needs no Codex session, API key or subscription. Full processing can take hours and tens of GB.
+[Separate builder ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/builder-v0.9.3/SFIII-Offline-Graphics-Builder-0.9.3-Windows-x64.zip) · [Setup and supported artwork](docs/DESKTOP.md#optional-graphics-builder)
 
-World textures, CHR/CHP character frames and supported close-up battle-model textures are included where decoded and matched. Menus/HUD retain original artwork. Unsupported formats, background-plane replacements, seams and complete character/animation/campaign coverage remain unfinished. One Scenario 3 battle-model format remains unsupported. These are precomputed artwork replacements, not DLSS or per-frame AI inference.
+The experimental Windows builder uses your Vulkan GPU to create Animated, Illustrated or General artwork from your own disc. Use **Attach packs to game** to connect the finished pack to its matching edition. Use original artwork in widescreen because replacements can misalign.
 
-When generation finishes, use **Attach packs to game** in the builder or **Optional graphics...** in the Windows launcher and select that exact revision's playable pack report. Keep the output at its current path and restart the game. No full regeneration is required merely to update this renderer. Choose **AI graphics Off** or **Use original graphics** to return to original artwork. For widescreen, use original artwork. [Builder setup and limits](docs/DESKTOP.md#optional-graphics-builder).
-
-## Screenshots
-
-These older Windows captures illustrate actual native rendering and optional artwork. They do not establish new-platform gameplay compatibility or show every v0.9.0 feature. Images are release documentation, not downloadable asset packs.
+<details>
+<summary>Compare artwork styles, title screens and rendering resolutions</summary>
 
 [![Airo village: Original, Animated, Illustrated and General](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.6.0-preview1/airo-ai-options.png)](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.6.0-preview1/airo-ai-options.png)
 
@@ -114,25 +83,21 @@ These older Windows captures illustrate actual native rendering and optional art
 | --- | --- |
 | ![2x](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.4.0-preview1/screenshot-scenario2-2x.png) | ![5x](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.4.0-preview1/screenshot-scenario2-5x.png) |
 
-![Experimental original-graphics widescreen](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.4.0-preview1/screenshot-scenario2-widescreen-5x.png)
+</details>
 
 ## Status and validation
 
-The v0.9.2 Windows candidate passed the six required runtime regressions and compiled-entry emission checks. A fresh packaged preparation of the new Scenario 3 image passed recorded title and harbor routes. An expanded comparison against the earlier Scenario 3 image reached the tested routes, but several battle and intro frame or video-memory comparisons differed and are not counted as passing comparisons. The GPU regression suite passed **223 shader cases** locally on Vulkan.
+This experimental static recompilation uses a runtime for Saturn graphics, audio and storage. The current Windows renderer has been checked against captured frames from all three scenarios on Vulkan and Direct3D 12. Ten recorded Scenario 3 routes cover one battle scene, including camera movement, targeting and cancellation. Full campaigns, every disc revision and hardware fidelity remain open areas for testing.
 
-Earlier v0.9.1 validation covered 16 external gameplay routes across four locally installed editions. Its Scenario 2 performance test measured about **59.7–59.8 fields/sec** at 9× with SSAA and vertex precision on one recorded route, with no measured audio shortages. Those earlier results are not a universal performance guarantee or validation of the full game or every sound path.
-
-Source tests, static module findings, native-state coverage and hardware-model fidelity remain separate. Unvisited indirect targets, scenes, spells and transitions remain unvalidated. Linux and Apple Silicon packages receive native compilation, invented-data CPU/storage/CHD/UI/state tests and shader tests when a usable runner GPU is available. Missing GPU/physical-device/game fixtures are reported as unavailable, not passing gameplay validation. No game data is uploaded to CI.
-
-Remaining limits include earlier camera-angle/object-transform quantization, complex coefficient/window/background paths, incomplete game-side widescreen culling, optional AI widescreen alignment, high-resolution capture hiccups and full-campaign validation. Resolution stays selected; sustained rendering overload can exceed the available performance. [Development details](docs/DEVELOPMENT.md) and [previous release evidence](docs/release-v0.8.0.md).
+Widescreen can still reveal missing objects or repeated textures where the game stops drawing. Linux and Apple Silicon packages have synthetic test coverage. The macOS app is ad-hoc signed.
 
 ## Upcoming features
 
-Priorities are faithful gameplay, graphics, audio and reliable saves: expand towns/battles/menu/spell/transition coverage; improve remaining camera/background/widescreen paths; validate more save transfers and snapshot positions; and register additional exact disc editions. Premium Disc remains deferred. Broader artwork extraction/matching and platform gameplay checks need separate validation. No completion dates or universal compatibility guarantees are implied.
+Current priorities include wider battle and spell coverage, more reliable save transfers, additional disc profiles and further work on widescreen visibility.
 
 ## Support development
 
-If you'd like to support development and testing, you can [leave a tip via PayPal](https://paypal.me/mattkuhn14). Contributions are optional; the project remains free and supplies no game data.
+If you'd like to support development and testing, you can [leave a tip via PayPal](https://paypal.me/mattkuhn14). Contributions are optional and the project remains free and supplies no game data.
 
 ## Credits and licensing
 

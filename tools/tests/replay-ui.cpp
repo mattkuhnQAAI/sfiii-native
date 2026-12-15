@@ -183,8 +183,15 @@ int main(int argc, char** argv) {
     click(3);
     if (!g_menu_open) return 6;
     auto layout = menu_layout();
-    for(auto id:{M_FULLSCREEN,M_TOOLBAR,M_VSYNC,M_IMAGE_FILTER,M_SSAA,M_SURFACE_FILTER})
+    for(auto id:{M_FULLSCREEN,M_TOOLBAR,M_VSYNC,M_IMAGE_FILTER,M_SSAA,M_SURFACE_FILTER,M_CRT})
         if(std::none_of(layout.rows.begin(),layout.rows.end(),[&](const MenuRow& row){return row.id==id;}))return 91;
+    constexpr const char* crt_labels[]={"Off","Soft","Strong","PVM"};
+    for(int mode:{1,2,3,0}) {
+        menu_adjust(M_CRT,1);
+        load_settings(g_cfg.settings);
+        if(choice_at(M_CRT)!=mode || std::string(choice_name(M_CRT,mode))!=crt_labels[mode] ||
+           picture.px!=initial_pixels)return 110;
+    }
     if(choice_at(M_SURFACE_FILTER)!=0)return 106;
     menu_adjust(M_SURFACE_FILTER,1);
     load_settings(g_cfg.settings);

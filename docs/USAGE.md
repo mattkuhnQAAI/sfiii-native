@@ -6,6 +6,10 @@ Keyboard defaults: arrows for movement, Enter for Start, Z/X/C for A/B/C, A/S/D 
 
 ## Display
 
+On current source builds, **Graphics → CRT filter** offers **Off**, **Soft**, **Strong** and **PVM**. The preset applies to the final game picture separately from internal resolution and display scaling. Off is the default.
+
+In widescreen the GPU can mirror an adjacent terrain texture into uncovered side pixels. This can repeat detail where the game omits geometry. Choose 4:3 for the original view.
+
 **Display filter** now cycles through **Nearest / Bilinear / Integer smooth / Bicubic / Lanczos**. Bicubic uses a smooth cubic kernel; Lanczos uses a sharper three-lobe kernel. Both use separable GPU passes, widen their sampling footprint when shrinking, and filter the completed game picture before the native toolbar/menu. They are independent of render resolution and SSAA. Fine-edge ringing can occur with either sharper filter. Unsupported renderers or sampling budgets retain bilinear and show a fallback message.
 
 Vertex precision also removes truncation of the perspective reciprocal within each verified native pixel cell. This reduces another source of scale stepping during camera-depth changes. It does not reconstruct rounding in earlier camera angles, object transforms or animation keyframes. Sharper backgrounds additionally handles supported transparent-plane interiors, RGB888 sources and ordinary floor colour calculation. Native silhouettes remain authoritative at transparency boundaries; complex coefficient/window combinations still use native sampling.

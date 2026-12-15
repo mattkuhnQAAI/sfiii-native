@@ -408,7 +408,7 @@ index cb6af72..3b4d097 100644
          if (g_hooks[i].addr == addr) {
              if (g_hooks[i].fn) g_hooks[i].fn(c, addr);
 diff --git a/runtime/src/host/host.cpp b/runtime/src/host/host.cpp
-index feded39..92ddf50 100644
+index feded39..bf19ff9 100644
 --- a/runtime/src/host/host.cpp
 +++ b/runtime/src/host/host.cpp
 @@ -42,6 +42,22 @@
@@ -838,11 +838,11 @@ index feded39..92ddf50 100644
  // the screen is wide enough, the game's choices in one and the touch pad's in the other, each a row:
  // an action, a choice of a few, a slider, or a switch.
 -enum MenuId { M_RESUME, M_SAVES, M_QUIT, M_PAD, M_SIZE, M_STYLE, M_MENU_BUTTON };
-+enum MenuId { M_RESUME, M_SAVES, M_QUIT, M_PAD, M_SIZE, M_STYLE, M_MENU_BUTTON, M_REPLAY_SAVE, M_REPLAY_LOAD, M_CAPTURE, M_RESOLUTION, M_ASPECT, M_STATE_SAVE, M_STATE_LOAD, M_SPEED, M_AA, M_RAY, M_AI_GRAPHICS, M_FULLSCREEN, M_TOOLBAR, M_VSYNC, M_IMAGE_FILTER, M_SSAA, M_VERTEX, M_HIRES, M_SURFACE_FILTER };
++enum MenuId { M_RESUME, M_SAVES, M_QUIT, M_PAD, M_SIZE, M_STYLE, M_MENU_BUTTON, M_REPLAY_SAVE, M_REPLAY_LOAD, M_CAPTURE, M_RESOLUTION, M_ASPECT, M_STATE_SAVE, M_STATE_LOAD, M_SPEED, M_AA, M_RAY, M_AI_GRAPHICS, M_FULLSCREEN, M_TOOLBAR, M_VSYNC, M_IMAGE_FILTER, M_SSAA, M_VERTEX, M_HIRES, M_SURFACE_FILTER, M_CRT };
  enum class Control { Action, Choice, Slider, Switch };
  struct MenuRow { MenuId id; Control control; int column; SDL_FRect r; };
  struct MenuLayout { SDL_FRect panel; float u; float title_y; float section_y[2]; float column_x[2]; std::vector<MenuRow> rows; };
-@@ -456,10 +736,57 @@ static void setting_change(const char* key, const char* value) {
+@@ -456,10 +736,64 @@ static void setting_change(const char* key, const char* value) {
      host_settings_save();
  }
  
@@ -874,13 +874,20 @@ index feded39..92ddf50 100644
 +static const int kRenderScales[]={1,2,5,9};
 +static constexpr int kRenderScaleCount=sizeof(kRenderScales)/sizeof(kRenderScales[0]);
 +static const char* kRenderNames[]={"1x","2x","5x","9x"};
-+static int choice_count(MenuId id) { return id==M_IMAGE_FILTER ? 5 : id==M_ASPECT ? 3 : id==M_TOOLBAR ? 3 : id==M_AI_GRAPHICS ? (g_ai_ready[2]?4:g_ai_ready[1]?3:2) : id==M_SPEED ? 3 : id==M_RESOLUTION ? kRenderScaleCount : id==M_PAD ? 3 : 2; }
++static constexpr const char* kCrtValues[]={"off","soft","strong","pvm"};
++static int choice_count(MenuId id) { return id==M_CRT ? 4 : id==M_IMAGE_FILTER ? 5 : id==M_ASPECT ? 3 : id==M_TOOLBAR ? 3 : id==M_AI_GRAPHICS ? (g_ai_ready[2]?4:g_ai_ready[1]?3:2) : id==M_SPEED ? 3 : id==M_RESOLUTION ? kRenderScaleCount : id==M_PAD ? 3 : 2; }
 +static const char* choice_name(MenuId id, int i) {
++    if(id==M_CRT) {static const char* names[]={"Off","Soft","Strong","PVM"};return names[i];}
 +    if(id==M_IMAGE_FILTER) {static const char* names[]={"Nearest","Bilinear","Integer smooth","Bicubic","Lanczos"};return names[i];}
 +    return id==M_VERTEX || id==M_HIRES || id==M_SURFACE_FILTER ? (i?"On":"Off") : id==M_SSAA ? (i?"4x":"Off") : id==M_FULLSCREEN ? (i?"Fullscreen":"Windowed") : id==M_VSYNC ? (i?"On":"Off") : id==M_TOOLBAR ? (i==0?"Auto":i==1?"Shown":"Hidden") : id==M_AI_GRAPHICS ? (i==0?"Off":i==1?"Animated":i==2?"Illustrated":"General") : id==M_RAY ? (i?"Low":"Off") : id==M_AA ? (i?"Light":"Off") : id==M_SPEED ? (i==0?"1x":i==1?"2x":"3x") : id==M_ASPECT ? kAspects[i] : id==M_RESOLUTION ? kRenderNames[i] : id == M_PAD ? kPadModeNames[i] : kStyleNames[i];
 +}
  
  static int choice_at(MenuId id) {
++    if(id==M_CRT) {
++        const auto preset=g_settings.get("display","crt_filter");
++        for(int i=1;i<choice_count(id);++i)if(preset==kCrtValues[i])return i;
++        return 0;
++    }
 +    if(id==M_SURFACE_FILTER)return g_settings.flag("display","surface_filter")?1:0;
 +    if(id==M_VERTEX || id==M_HIRES)return g_settings.flag("display",id==M_VERTEX?"vertex_precision":"high_resolution_backgrounds")?1:0;
 +    if(id==M_SSAA)return g_settings.get("display","ssaa")=="4x"?1:0;
@@ -902,7 +909,7 @@ index feded39..92ddf50 100644
      std::string v = g_settings.get("touch", id == M_PAD ? "controls" : "style");
      for (int i = 0; i < choice_count(id); ++i)
          if (v == (id == M_PAD ? kPadModes[i] : kStyles[i])) return i;
-@@ -468,6 +795,45 @@ static int choice_at(MenuId id) {
+@@ -468,6 +802,46 @@ static int choice_at(MenuId id) {
  
  static void choose(MenuId id, int i) {
      i = (i + choice_count(id)) % choice_count(id);
@@ -915,6 +922,7 @@ index feded39..92ddf50 100644
 +#endif
 +        host_settings_save();return;
 +    }
++    if(id==M_CRT) {g_settings.set("display","crt_filter",kCrtValues[i]);host_settings_save();return;}
 +    if(id==M_SURFACE_FILTER) {
 +        g_settings.set("display","surface_filter",i?"true":"false");
 +#ifdef SF3_CONTROLLER_SUPPORT
@@ -948,7 +956,7 @@ index feded39..92ddf50 100644
      setting_change(id == M_PAD ? "controls" : "style", id == M_PAD ? kPadModes[i] : kStyles[i]);
  }
  
-@@ -480,27 +846,95 @@ static void pad_size_set(int size) {
+@@ -480,27 +854,96 @@ static void pad_size_set(int size) {
  static const char* menu_label(MenuId id) {
      switch (id) {
      case M_RESUME: return "Resume";
@@ -960,6 +968,7 @@ index feded39..92ddf50 100644
 +    case M_TOOLBAR: return "Toolbar (F10)";
 +    case M_VSYNC: return "VSync";
 +    case M_IMAGE_FILTER: return "Display filter";
++    case M_CRT: return "CRT filter";
      case M_SAVES: return "Save files";
      case M_QUIT: return "Quit";
 -    case M_PAD: return "Show pad";
@@ -1027,7 +1036,7 @@ index feded39..92ddf50 100644
 +    game.push_back({M_REPLAY_LOAD, Control::Action});
 +    game.push_back({M_CAPTURE, Control::Action});
 +    display={{M_FULLSCREEN,Control::Choice},{M_ASPECT,Control::Choice},
-+             {M_RESOLUTION,Control::Choice},{M_SSAA,Control::Choice},{M_IMAGE_FILTER,Control::Choice},
++             {M_RESOLUTION,Control::Choice},{M_SSAA,Control::Choice},{M_IMAGE_FILTER,Control::Choice},{M_CRT,Control::Choice},
 +             {M_VERTEX,Control::Choice},{M_HIRES,Control::Choice},{M_SURFACE_FILTER,Control::Choice},
 +             {M_VSYNC,Control::Choice},{M_TOOLBAR,Control::Choice}};
 +    game.push_back({M_SPEED, Control::Choice});
@@ -1054,7 +1063,7 @@ index feded39..92ddf50 100644
      float k2 = std::min({dp, w / w2, h / h2}), k1 = std::min({dp, w / w1, h / h1});
      bool two = k2 >= k1;
      float u = two ? k2 : k1;
-@@ -511,15 +945,15 @@ static MenuLayout menu_layout() {
+@@ -511,15 +954,15 @@ static MenuLayout menu_layout() {
      l.title_y = l.panel.y + (pad + title / 2) * u;
      float top = l.panel.y + (pad + title) * u;
      for (int c = 0; c < 2; ++c) {
@@ -1074,7 +1083,7 @@ index feded39..92ddf50 100644
          }
      }
      return l;
-@@ -527,8 +961,9 @@ static MenuLayout menu_layout() {
+@@ -527,8 +970,9 @@ static MenuLayout menu_layout() {
  
  // The parts of a row's control: a choice's segments, or a slider's minus, track and plus.
  static SDL_FRect control_area(const MenuLayout& l, const MenuRow& r) {
@@ -1086,7 +1095,7 @@ index feded39..92ddf50 100644
  }
  
  static SDL_FRect segment(const MenuLayout& l, const MenuRow& r, int i) {
-@@ -563,12 +998,212 @@ static void menu_quit(bool to_saves) {
+@@ -563,12 +1007,212 @@ static void menu_quit(bool to_saves) {
  }
  
  // Enter, A, or a tap on the row's label: an action acts, and the rest move on a step.
@@ -1296,20 +1305,20 @@ index feded39..92ddf50 100644
 +    case M_REPLAY_SAVE: replay_action(false); break;
 +    case M_REPLAY_LOAD: replay_action(true); break;
 +    case M_CAPTURE: capture_issue(); break;
-+    case M_VERTEX: case M_HIRES: case M_SURFACE_FILTER: case M_SSAA: case M_IMAGE_FILTER: case M_FULLSCREEN: case M_TOOLBAR: case M_VSYNC: case M_PAD: case M_STYLE: case M_RESOLUTION: case M_ASPECT: case M_SPEED: case M_AA: case M_RAY: case M_AI_GRAPHICS: choose(id, choice_at(id) + 1); break;
++    case M_VERTEX: case M_HIRES: case M_SURFACE_FILTER: case M_CRT: case M_SSAA: case M_IMAGE_FILTER: case M_FULLSCREEN: case M_TOOLBAR: case M_VSYNC: case M_PAD: case M_STYLE: case M_RESOLUTION: case M_ASPECT: case M_SPEED: case M_AA: case M_RAY: case M_AI_GRAPHICS: choose(id, choice_at(id) + 1); break;
      case M_SIZE: {
          int size = g_settings.number("touch", "size") + 10;
          pad_size_set(size > 200 ? 50 : size);
-@@ -580,7 +1215,7 @@ static void menu_activate(MenuId id) {
+@@ -580,7 +1224,7 @@ static void menu_activate(MenuId id) {
  
  // Left and right: a step along a choice or the slider, a switch set off or on.
  static void menu_adjust(MenuId id, int dir) {
 -    if (id == M_PAD || id == M_STYLE) choose(id, choice_at(id) + dir);
-+    if (id==M_VERTEX || id==M_HIRES || id==M_SURFACE_FILTER || id==M_SSAA || id==M_IMAGE_FILTER || id==M_FULLSCREEN || id==M_TOOLBAR || id==M_VSYNC || id == M_PAD || id == M_STYLE || id==M_RESOLUTION || id==M_ASPECT || id==M_SPEED || id==M_AA || id==M_RAY || id==M_AI_GRAPHICS) choose(id, choice_at(id) + dir);
++    if (id==M_VERTEX || id==M_HIRES || id==M_SURFACE_FILTER || id==M_CRT || id==M_SSAA || id==M_IMAGE_FILTER || id==M_FULLSCREEN || id==M_TOOLBAR || id==M_VSYNC || id == M_PAD || id == M_STYLE || id==M_RESOLUTION || id==M_ASPECT || id==M_SPEED || id==M_AA || id==M_RAY || id==M_AI_GRAPHICS) choose(id, choice_at(id) + dir);
      else if (id == M_SIZE) pad_size_set(g_settings.number("touch", "size") + 10 * dir);
      else if (id == M_MENU_BUTTON) setting_change("menu_button", dir > 0 ? "true" : "false");
  }
-@@ -599,6 +1234,7 @@ static void menu_tap(float x, float y, SDL_FingerID finger) {
+@@ -599,6 +1243,7 @@ static void menu_tap(float x, float y, SDL_FingerID finger) {
          g_menu_at = (int)i;
          SDL_FRect a = control_area(l, r);
          if (r.control == Control::Choice && inside(a, x, y)) {
@@ -1317,7 +1326,7 @@ index feded39..92ddf50 100644
              for (int k = 0; k < choice_count(r.id); ++k)
                  if (inside(segment(l, r, k), x, y)) choose(r.id, k);
          } else if (r.control == Control::Slider && inside(a, x, y)) {
-@@ -656,13 +1292,25 @@ static void on_event(const SDL_Event& e) {
+@@ -656,13 +1301,25 @@ static void on_event(const SDL_Event& e) {
      case SDL_EVENT_GAMEPAD_REMOVED:
          pad_removed(e.gdevice.which);
          break;
@@ -1344,7 +1353,7 @@ index feded39..92ddf50 100644
          bool back = k == SDL_SCANCODE_AC_BACK || (k == SDL_SCANCODE_ESCAPE && !escape_is_a_button());
          if (!g_menu_open) {
              if (back && !e.key.repeat) menu_open();
-@@ -686,10 +1334,21 @@ static void on_event(const SDL_Event& e) {
+@@ -686,10 +1343,21 @@ static void on_event(const SDL_Event& e) {
          break;
      }
      case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -1368,7 +1377,7 @@ index feded39..92ddf50 100644
          }
          break;
      case SDL_EVENT_FINGER_DOWN:
-@@ -824,15 +1483,20 @@ static void draw_menu() {
+@@ -824,15 +1492,20 @@ static void draw_menu() {
      ui_text(l.panel.x + 20 * u, l.title_y, 26 * u, "Paused", text, true, UiAlign::Left);
      ui_text(l.panel.x + l.panel.w - 20 * u, l.title_y, 13 * u, "Back to resume", muted, false, UiAlign::Right);
      for (int c = 0; c < 2; ++c)
@@ -1391,7 +1400,7 @@ index feded39..92ddf50 100644
          SDL_FRect a = control_area(l, r);
          switch (r.control) {
          case Control::Action:
-@@ -841,6 +1505,12 @@ static void draw_menu() {
+@@ -841,6 +1514,12 @@ static void draw_menu() {
          case Control::Choice: {
              ui_fill_rounded(a, a.h / 2, well);
              int at = choice_at(r.id);
@@ -1404,7 +1413,7 @@ index feded39..92ddf50 100644
              for (int k = 0; k < choice_count(r.id); ++k) {
                  SDL_FRect s = segment(l, r, k);
                  if (k == at) ui_fill_rounded({s.x + 3 * u, s.y + 3 * u, s.w - 6 * u, s.h - 6 * u}, (s.h - 6 * u) / 2, accent);
-@@ -894,12 +1564,49 @@ static void draw_catching_up() {
+@@ -894,12 +1573,52 @@ static void draw_catching_up() {
  }
  
  // The last picture and what goes over it.
@@ -1432,9 +1441,12 @@ index feded39..92ddf50 100644
 +#ifdef SF3_CONTROLLER_SUPPORT
 +    SDL_Texture* base=gpu_picture_active() && g_gpu_tex ? g_gpu_tex : g_tex;
 +    SDL_Texture* overlay=gpu_picture_active() && g_gpu_tex && g_ai_mode ? g_ai_tex : nullptr;
-+    if(base && !g_image_scaler.draw(g_ren,base,overlay,g_dst,static_cast<sf3::ImageFilter>(choice_at(M_IMAGE_FILTER)))) {
++    const auto crt=static_cast<sf3::CrtPreset>(choice_at(M_CRT));
++    // Use the field line count even when the compositor weaves both interlaced fields.
++    const int native_lines=g_last?vdp2_lines():0;
++    if(base && !g_image_scaler.draw(g_ren,base,overlay,g_dst,static_cast<sf3::ImageFilter>(choice_at(M_IMAGE_FILTER)),crt,native_lines)) {
 +        static bool noted=false;if(!noted){sat_note("Image scaling fallback: %s",SDL_GetError());noted=true;}
-+        g_image_scaler.draw(g_ren,base,overlay,g_dst,sf3::ImageFilter::Bilinear);
++        g_image_scaler.draw(g_ren,base,overlay,g_dst,sf3::ImageFilter::Bilinear,crt,native_lines);
 +    }
 +#else
 +    if(g_tex)SDL_RenderTexture(g_ren,g_tex,nullptr,&g_dst);
@@ -1456,7 +1468,7 @@ index feded39..92ddf50 100644
      if (sat_resuming()) draw_catching_up();
      if (g_menu_open) draw_menu();
      else {
-@@ -912,15 +1619,16 @@ static void draw() {
+@@ -912,15 +1631,16 @@ static void draw() {
          ui_text(g_out_w / 2.0f, 44 * u, 17 * u, "Saving…", rgba(1, 1, 1, 0.95f), true);
      }
      SDL_SetRenderDrawBlendMode(g_ren, SDL_BLENDMODE_NONE);
@@ -1476,7 +1488,7 @@ index feded39..92ddf50 100644
      while (g_menu_open) {
          SDL_Event e;
          {
-@@ -931,38 +1639,98 @@ static void menu_loop() {
+@@ -931,37 +1651,97 @@ static void menu_loop() {
          HostCall in("SDL_Delay");
          SDL_Delay(16);
      }
@@ -1576,6 +1588,13 @@ index feded39..92ddf50 100644
 +        else sat_note("GPU capture failed: %s",SDL_GetError());
 +    }
 +#endif
++#ifdef SF3_CONTROLLER_SUPPORT
++    // Automated native visual-regression capture, using the same path as F8.
++    static const char* capture_env=std::getenv("SF3_CAPTURE_AT");
++    static const uint64_t capture_at=capture_env ? std::strtoull(capture_env,nullptr,10) : 0;
++    static bool captured=false;
++    if(capture_at && !captured && sat_vblanks()==capture_at) {captured=true;capture_issue();}
++#endif
 +    if(gpu_offscreen()){
 +#ifdef SF3_CONTROLLER_SUPPORT
 +        // The SDL GPU renderer submits its command buffer at present/readback.
@@ -1586,17 +1605,9 @@ index feded39..92ddf50 100644
 +        events();return;
 +    }
      draw();
-+#ifdef SF3_CONTROLLER_SUPPORT
-+    // Automated native visual-regression capture, using the same path as F8.
-+    static const char* capture_env=std::getenv("SF3_CAPTURE_AT");
-+    static const uint64_t capture_at=capture_env ? std::strtoull(capture_env,nullptr,10) : 0;
-+    static bool captured=false;
-+    if(capture_at && !captured && sat_vblanks()==capture_at) {captured=true;capture_issue();}
-+#endif
      events();
      if (g_menu_open) menu_loop();
- }
-@@ -973,12 +1741,20 @@ void host_present(const Frame& f) {
+@@ -973,12 +1753,20 @@ void host_present(const Frame& f) {
  }
  
  void host_pace(uint64_t now) {
@@ -1637,10 +1648,10 @@ index 80d7730..23f8231 100644
          base += t - due;
          return {};
 diff --git a/runtime/src/host/settings.cpp b/runtime/src/host/settings.cpp
-index 15eaa96..d51db44 100644
+index 15eaa96..6d44df7 100644
 --- a/runtime/src/host/settings.cpp
 +++ b/runtime/src/host/settings.cpp
-@@ -14,8 +14,30 @@ static const char kDefaults[] = R"(; saturn-recomp's settings, read when a game
+@@ -14,8 +14,32 @@ static const char kDefaults[] = R"(; saturn-recomp's settings, read when a game
  
  [display]
  fullscreen = false
@@ -1650,6 +1661,8 @@ index 15eaa96..d51db44 100644
 +vsync = false
 +; Final image scaling: nearest, bilinear, integer_smooth, bicubic, or lanczos.
 +image_filter = bilinear
++; CRT presentation: off, soft, strong, or pvm.
++crt_filter = off
 +; Four GPU samples per output pixel at enhanced resolutions: off or 4x.
 +ssaa = off
 +; Guarded fractional projection for reviewed SFIII revisions, above native resolution.
@@ -1671,7 +1684,7 @@ index 15eaa96..d51db44 100644
  
  [audio]
  ; percent
-@@ -80,8 +102,11 @@ multitap = 0
+@@ -80,8 +104,12 @@ multitap = 0
  )";
  
  // The values a word may take, by key.
@@ -1681,7 +1694,8 @@ index 15eaa96..d51db44 100644
 +    {"controls", {"auto", "on", "off"}}, {"style", {"western", "japanese"}}, {"internal_scale", {"1","2","4","5","9"}}, {"aspect", {"4:3","16:9","16:10"}},
 +    {"ssaa", {"off","4x"}},
 +    {"ai_graphics", {"off","video","anime","general"}}, {"toolbar", {"auto","shown","hidden"}},
-+    {"image_filter", {"nearest","bilinear","integer_smooth","bicubic","lanczos"}}};
++    {"image_filter", {"nearest","bilinear","integer_smooth","bicubic","lanczos"}},
++    {"crt_filter", {"off","soft","strong","pvm"}}};
  
  // The range a number may take, by key.
  static const struct { const char* key; int lo, hi; } kRanges[] = {
@@ -3061,7 +3075,7 @@ index b9595ef..1c07383 100644
 +    if(!write_png_file(path,fr))sat_note("cannot write %s",path.c_str());
  }
 diff --git a/runtime/src/video/vdp1.cpp b/runtime/src/video/vdp1.cpp
-index 8589d33..620207c 100644
+index 8589d33..f3079cf 100644
 --- a/runtime/src/video/vdp1.cpp
 +++ b/runtime/src/video/vdp1.cpp
 @@ -33,11 +33,17 @@
@@ -3160,17 +3174,22 @@ index 8589d33..620207c 100644
  
  static Rgb rgb_of(uint16_t v) { return {v & 0x1F, v >> 5 & 0x1F, v >> 10 & 0x1F}; }
  
-@@ -136,12 +197,71 @@ static bool texel(const Cmd& c, int u, int v, uint16_t& out, bool& end) {
+@@ -136,12 +197,86 @@ static bool texel(const Cmd& c, int u, int v, uint16_t& out, bool& end) {
  
  static bool g_fb8;                              // 8 bits a pixel (TVMR 1) for this draw
  
 +static void hd_quad(const Cmd& c,Pt a,Pt b,Pt cc,Pt d) {
 +    g_hd_current=0;
-+    // Record indexed distorted sprites for the optional wide-side renderer.
-+    // Native framebuffer pixels remain authoritative for these commands.
++    // The wide columns have no native framebuffer samples. Record source-only
++    // dimmed terrain there, including targeting overlays with Gouraud shading.
++    // Shadows and half-transparency still need the preceding framebuffer dot.
 +    const bool indexed=c.cmode==4 && (c.ctrl&15)==2 && c.ecd && !c.spd && !c.gouraud;
++    const bool dimmed=c.cmode==5 && (c.ctrl&15)==2 && (c.ccb&3)==2;
 +    if(!g_hd_collect || g_target!=g_fb[g_draw_fb] || !c.textured || (c.cmode!=5 && !indexed)
-+       || (c.ccb&3) || c.mesh || c.mon || g_fb8 || g_hi_target || (g_reg[TVMR]&2)) return;
++       || ((c.ccb&3) && !dimmed) || c.mesh || c.mon || g_fb8 || g_hi_target || (g_reg[TVMR]&2)) return;
++    // The narrowest VDP2 mode is 320 dots. Skip interior half-lit tiles
++    // before decoding or refining vertices, with a dot for fractional motion.
++    if(dimmed && std::min({a.x,b.x,cc.x,d.x})>=1 && std::max({a.x,b.x,cc.x,d.x})<319) return;
 +    auto& scene=g_hd_scene[g_draw_fb];
 +    if(scene.quads.size()>=65534) return;
 +    uint64_t key=c.srca | (uint64_t(indexed)<<19) | (uint64_t(c.w)<<20) | (uint64_t(c.h)<<30)
@@ -3198,7 +3217,15 @@ index 8589d33..620207c 100644
 +        for(int i=0;i<4;++i) {
 +            const auto p=corners[i],n=corners[(i+1)%4],nn=corners[(i+2)%4];
 +            const int cross=(n.x-p.x)*(nn.y-n.y)-(n.y-p.y)*(nn.x-n.x);
-+            if(!cross || (sign && ((cross<0)!=(sign<0)))) {q.gpu_eligible=false;q.gpu_flags&=~0x1000000u;}
++            if(!cross || (sign && ((cross<0)!=(sign<0)))) {
++                // Folded RGB terrain can have two source rows at the same
++                // point. Only opaque tiles can use the last row unconditionally.
++                if(q.gpu_eligible && (c.ctrl&15)==2 &&
++                   std::all_of(texture->raw.begin(),texture->raw.end(),[](uint16_t p){return p&0x8000;}))
++                    q.gpu_flags|=0x2000000u;
++                q.gpu_eligible=false;q.gpu_flags&=~0x1000000u;
++                break;
++            }
 +            if(cross) sign=cross;
 +        }
 +    }
@@ -3212,7 +3239,9 @@ index 8589d33..620207c 100644
 +    hd_fingerprint(scene.fingerprint,unsigned(q.hflip)|(unsigned(q.vflip)<<1));
 +    for(float value:q.xy) {uint32_t bits;std::memcpy(&bits,&value,4);hd_fingerprint(scene.fingerprint,bits);}
 +    for(float value:q.shade) {uint32_t bits;std::memcpy(&bits,&value,4);hd_fingerprint(scene.fingerprint,bits);}
-+    scene.quads.push_back(std::move(q));g_hd_current=(uint16_t)scene.quads.size();
++    scene.quads.push_back(std::move(q));
++    // Keep the native center and replacement-art ownership unchanged.
++    if(!dimmed) g_hd_current=(uint16_t)scene.quads.size();
 +}
 +
  static void put(uint16_t& d, const Cmd& c, uint16_t pix, const Rgb* g);
@@ -3232,7 +3261,7 @@ index 8589d33..620207c 100644
      if (g_hi_target) {
          uint16_t& h = g_hi_target[y * 1024 + x];
          if (g_fb8) { if (!c.mon) h = pix & 0xFF; }
-@@ -156,12 +276,16 @@ static void plot_clipped(const Cmd& c, int x, int y, uint16_t pix, const Rgb* g)
+@@ -156,12 +291,16 @@ static void plot_clipped(const Cmd& c, int x, int y, uint16_t pix, const Rgb* g)
          return;
      }
      put(g_target[y * 512 + x], c, pix, g);
@@ -3251,7 +3280,7 @@ index 8589d33..620207c 100644
          if (in == c.outside) return;
      }
      plot_clipped(c, x, y, pix, g);
-@@ -211,6 +335,8 @@ static uint64_t g_draw_steps;
+@@ -211,6 +350,8 @@ static uint64_t g_draw_steps;
  #endif
  
  static void command(const uint8_t* cmd, uint32_t a) {
@@ -3260,7 +3289,7 @@ index 8589d33..620207c 100644
      Cmd c{};
      c.ctrl = cw(cmd, 0);
      c.pmod = cw(cmd, 4);
-@@ -256,6 +382,12 @@ static void command(const uint8_t* cmd, uint32_t a) {
+@@ -256,6 +397,12 @@ static void command(const uint8_t* cmd, uint32_t a) {
      }
      for (Pt& q : p) { q.x += g_local_x; q.y += g_local_y; }
      draw_shape(c, cmd, comm, p);
@@ -3273,7 +3302,7 @@ index 8589d33..620207c 100644
  }
  
  // ---- the frames in between (--interp) -------------------------------------------------------
-@@ -289,6 +421,27 @@ struct RecFrame {
+@@ -289,6 +436,27 @@ struct RecFrame {
  static RecFrame g_rec_cur, g_rec_last, g_rec_prev;
  static uint16_t g_ifb[512 * 256];               // the frame in between
  static bool g_show_ifb;
@@ -3301,7 +3330,7 @@ index 8589d33..620207c 100644
  static uint64_t g_fields;
  static float g_alpha;
  static std::vector<uint64_t> g_next_keys;       // vdp1_next_draw_keys: by command address / 32
-@@ -312,6 +465,14 @@ uint16_t vdp1_dot(int x, int y, bool dd) {
+@@ -312,6 +480,14 @@ uint16_t vdp1_dot(int x, int y, bool dd) {
      return x & 1 ? w & 0xFF : w >> 8;
  }
  
@@ -3316,7 +3345,7 @@ index 8589d33..620207c 100644
  static void draw() {
      g_reg[EDSR] = (uint16_t)(g_reg[EDSR] >> 1 & 1);   // BEF <- CEF, CEF <- 0
      if ((g_reg[TVMR] & 3) == 3) sat_fatal("VDP1: TVMR %04X (8-bit rotation) is not done", g_reg[TVMR]);
-@@ -320,6 +481,12 @@ static void draw() {
+@@ -320,6 +496,12 @@ static void draw() {
      g_hi_on[g_draw_fb] = g_reg[FBCR] & 8;
      g_hi_target = g_hi_on[g_draw_fb] ? g_hi[g_draw_fb] : nullptr;
      g_dil = g_reg[FBCR] >> 2 & 1;
@@ -3329,7 +3358,7 @@ index 8589d33..620207c 100644
      RecDraw* rec = nullptr;
      if (g_cfg.interp) {
          g_rec_cur.draws.push_back({g_sys_x, g_sys_y, g_ux0, g_uy0, g_ux1, g_uy1, g_local_x, g_local_y, {}});
-@@ -606,7 +773,11 @@ static void erase(int which) {
+@@ -606,7 +788,11 @@ static void erase(int which) {
      int x0 = (g_reg[EWLR] >> 9 & 0x7F) * 8, y0 = g_reg[EWLR] & 0x1FF;
      int x1 = (g_reg[EWRR] >> 9 & 0x7F) * 8, y1 = g_reg[EWRR] & 0x1FF;
      for (int y = y0; y <= y1 && y < 256; ++y)
@@ -3342,7 +3371,7 @@ index 8589d33..620207c 100644
      if (!g_hi_on[which]) return;
      bool fb8 = g_reg[TVMR] & 1;                  // 8 bits a pixel: EWDR is two dots, X counts 16 of them
      int d0 = fb8 ? x0 * 2 : x0, d1 = fb8 ? x1 * 2 : x1;
-@@ -676,16 +847,26 @@ uint32_t vdp1_fb_read(uint32_t off, int size) {
+@@ -676,16 +862,26 @@ uint32_t vdp1_fb_read(uint32_t off, int size) {
  }
  
  void vdp1_fb_write(uint32_t off, uint32_t v, int size) {
@@ -3372,7 +3401,7 @@ index 8589d33..620207c 100644
      for (uint16_t r : g_reg) { uint8_t b[2] = {(uint8_t)(r >> 8), (uint8_t)r}; std::fwrite(b, 1, 2, f); }
  }
  
-@@ -707,4 +888,42 @@ void vdp1_state(State& s) {
+@@ -707,4 +903,42 @@ void vdp1_state(State& s) {
      s(g_dil), s(g_draw_fb), s(g_reg), s(g_change_pending), s(g_erase_pending), s(g_erase_field), s(g_drawing);
      s(g_draw_end), s(g_frame_changes), s(g_draws);
      s(g_sys_x), s(g_sys_y), s(g_ux0), s(g_uy0), s(g_ux1), s(g_uy1), s(g_local_x), s(g_local_y), s(g_fb8);
@@ -3416,7 +3445,7 @@ index 8589d33..620207c 100644
 +        for(int y=0;y<256;++y) for(int x=0;x<512;++x) scaled_store(p,x,y,g_fb[p][y*512+x]);
  }
 diff --git a/runtime/src/video/vdp1_raster.inc b/runtime/src/video/vdp1_raster.inc
-index 15c677f..55ec3b7 100644
+index 15c677f..e3e9819 100644
 --- a/runtime/src/video/vdp1_raster.inc
 +++ b/runtime/src/video/vdp1_raster.inc
 @@ -24,14 +24,19 @@ static void line(const Cmd& c, Pt p0, Pt p1, int v, Rgb g0, Rgb g1) {
@@ -3440,7 +3469,40 @@ index 15c677f..55ec3b7 100644
                  return;
              }
          }
-@@ -77,19 +82,33 @@ static int step_to(int a, int b, int i, int n) {   // a + (b - a) * i / n, round
+@@ -39,6 +44,14 @@ static void line(const Cmd& c, Pt p0, Pt p1, int v, Rgb g0, Rgb g1) {
+         if (c.gouraud) g = mix(g0, g1, k, len);
+         plot(c, x, y, pix, c.gouraud ? &g : nullptr);
+     };
++    // On direct-color distorted sprites, the extra pixel follows the slope
++    // sign. Always taking the minor-axis corner leaves gaps between spans.
++    const int command = c.ctrl & 15;
++    // Replacement and half-luminance write a source-derived color. Shadow
++    // and half-transparency depend on the destination and keep their coverage.
++    const bool writes_direct_color = !(c.ccb & 1) && c.cmode == 5 && !c.mesh && !c.mon;
++    const bool direct_span = (command == 2 || command == 3) && writes_direct_color;
++    const bool same_sign = (dx < 0) == (dy < 0);
+     int x = p0.x, y = p0.y;
+     if (adx >= ady) {
+         int err = 2 * ady - adx;
+@@ -48,7 +61,7 @@ static void line(const Cmd& c, Pt p0, Pt p1, int v, Rgb g0, Rgb g1) {
+             if (err > 0) {
+                 y += yi;
+                 err -= 2 * adx;
+-                pixel(x, y, k);                 // anti-aliasing: the corner between the two steps
++                pixel(x + (direct_span && same_sign ? xi : 0), y - (direct_span && same_sign ? yi : 0), k);
+             }
+             err += 2 * ady;
+             x += xi;
+@@ -61,7 +74,7 @@ static void line(const Cmd& c, Pt p0, Pt p1, int v, Rgb g0, Rgb g1) {
+             if (err > 0) {
+                 x += xi;
+                 err -= 2 * ady;
+-                pixel(x, y, k);
++                pixel(x - (direct_span && !same_sign ? xi : 0), y + (direct_span && !same_sign ? yi : 0), k);
+             }
+             err += 2 * adx;
+             y += yi;
+@@ -77,19 +90,33 @@ static int step_to(int a, int b, int i, int n) {   // a + (b - a) * i / n, round
  
  // the area a pixel can land in: system clipping, and the user clipping inside it
  static bool outside_clip(const Cmd& c, int x0, int y0, int x1, int y1) {
@@ -3477,7 +3539,7 @@ index 15c677f..55ec3b7 100644
          Pt r{step_to(b.x, cc.x, i, n), step_to(b.y, cc.y, i, n)};
          int v = c.textured ? (int)((int64_t)i * c.h / (n + 1)) : 0;
 diff --git a/runtime/src/video/vdp2.cpp b/runtime/src/video/vdp2.cpp
-index 4c8bcb1..84b16aa 100644
+index 4c8bcb1..0f33791 100644
 --- a/runtime/src/video/vdp2.cpp
 +++ b/runtime/src/video/vdp2.cpp
 @@ -5,9 +5,10 @@
@@ -4153,7 +4215,7 @@ index 4c8bcb1..84b16aa 100644
              uint32_t rgb = t.rgb;
              if (top >= 0 && t.cc && !windowed(cc_wctl, win, x)) {
                  uint32_t out = 0;
-@@ -504,11 +951,175 @@ void vdp2_compose(Frame& f) {
+@@ -504,11 +951,193 @@ void vdp2_compose(Frame& f) {
              if (t.offset) rgb = apply_offset(rgb, t.offset_b);
              // A shadow halves the top screen under it when SDCTL enables that screen (bit 5: the back screen).
              bool shaded = top == L_SPRITE ? t.shade
@@ -4166,9 +4228,37 @@ index 4c8bcb1..84b16aa 100644
 +                auto& e=f.hd->composition[size_t(y)*f.w+output_x];
 +                e.owner=expand && (x<0 || x>=f.native_w) ? 0:vdp1_hd_owner(x,y,dd);
 +                const uint16_t raw=expand && (x<0 || x>=f.native_w) ? 0:sprite_dot(x,y,dd);
-+                const bool supported=e.owner && e.owner<=f.hd->quads.size() && f.hd->quads[e.owner-1].gpu_eligible && !(f.hd->quads[e.owner-1].gpu_flags&0x1000000u);
++                const auto* owner=e.owner && e.owner<=f.hd->quads.size()?&f.hd->quads[e.owner-1]:nullptr;
++                // Opaque, undimmed folds can use the last covering texture row.
++                // Keeping their native edge alone leaves isolated dark dots
++                // where adjacent filtered terrain meets a steep wall.
++                const bool folded=owner && (owner->gpu_flags&0x2000003u)==0x2000000u &&
++                    extended && top==L_RBG0 && second==L_SPRITE && (raw&0x8000);
++                const bool supported=owner && (owner->gpu_eligible || folded) && !(owner->gpu_flags&0x1000000u);
 +                if(raw && !supported) e.mode=0x100; // Retain native unsupported effects/UI.
 +                else {
++                    // A fog plane can sit above the world when leaving spell
++                    // targeting. Mode 4 already requires a weighted top layer,
++                    // a second-place sprite, no line insertion and no addition.
++                    // Reuse the same extended blend for actual and hypothetical
++                    // dots, including the back screen when no third plane wins.
++                    auto extended_sprite=[&](GpuPixel& out,int first,int next,int below,const Pix& sprite) {
++                        const bool side=expand && (x<0 || x>=f.native_w);
++                        const bool terrain=first==L_RBG0 && supported && (raw&0x8000) &&
++                            ((owner->gpu_flags>>16)&15)==2;
++                        if((!side && !terrain) || next!=L_SPRITE || out.mode!=4 || f.rotation || second_ratio) {
++                            // The reference insertion uses a placeholder sprite.
++                            // A protected pixel always carries the actual native color.
++                            out.constant=rgb;
++                            out.mode=0x100;
++                            return;
++                        }
++                        const Pix& lower=below>=0?l[below]:back;
++                        if(sprite.cc && (color_mode==0 || lower.direct)) {
++                            out.mode=6;
++                            out.rotation_second=lower.rgb;
++                        }
++                    };
 +                    auto evaluate=[&](bool present,GpuPixel* parameters,const Pix* indexed=nullptr) {
 +                        Pix sp{};if(indexed)sp=*indexed;else sprite_pixel(0x8000,sp);
 +                        int a=-1,b=-1,c=-1;
@@ -4199,18 +4289,8 @@ index 4c8bcb1..84b16aa 100644
 +                                unsigned off=(first.offset_b?0x11A:0x114)+ch*2;
 +                                parameters->offset[ch]=(int32_t)((uint32_t)(reg(off)&0x1FF)<<23)>>23;
 +                            }
-+                            // Nested colour operations with the variable sprite
-+                            // below another screen retain native coverage.
-+                            if(extended && a!=L_SPRITE && (b==L_SPRITE || c==L_SPRITE)) {
-+                                // An expanded side pixel has no native sprite. Support the
-+                                // common bitmap-over-sprite case without dropping geometry.
-+                                if(expand && (x<0 || x>=f.native_w) && !f.rotation && b==L_SPRITE &&
-+                                   c>=0 && !line && calculation && !add && !second_ratio) {
-+                                    if(sp.cc && (color_mode==0 || l[c].direct)) {
-+                                        parameters->mode=6;parameters->rotation_second=l[c].rgb;
-+                                    } else parameters->mode=4;
-+                                } else parameters->mode=0x100;
-+                            }
++                            if(extended && a!=L_SPRITE && (raw || b==L_SPRITE || c==L_SPRITE))
++                                extended_sprite(*parameters,a,b,c,sp);
 +                        }
 +                        l[L_SPRITE]=saved;return value;
 +                    };
@@ -4233,8 +4313,8 @@ index 4c8bcb1..84b16aa 100644
 +                            unsigned off=(t.offset_b?0x11A:0x114)+ch*2;
 +                            e.offset[ch]=(int32_t)((uint32_t)(reg(off)&0x1FF)<<23)>>23;
 +                        }
++                        if(extended && top!=L_SPRITE)extended_sprite(e,top,second,third,l[L_SPRITE]);
 +                    }
-+                    if(extended && raw && top!=L_SPRITE)e.mode=0x100;
 +                    if(indexed_available && (x<0 || x>=f.native_w)) {
 +                        auto& pe=f.hd->palette_composition[size_t(y)*f.w+output_x];
 +                        pe.absent=rgb;evaluate(true,&pe,&indexed_sprite);
