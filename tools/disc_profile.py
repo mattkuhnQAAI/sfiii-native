@@ -40,6 +40,33 @@ def program_candidates_id(manifest):
     return content_id({name: record for name, record in manifest['files'].items()
                        if name.upper().endswith('.BIN')})
 
+# Exact 2026 add-on reports from #29. Keep the original content ID for
+# build isolation. Scenario 2 uses different BOOT seeds for each layout.
+MODDED_DISCS = {
+    "7f70e6dc218b46c67e7edebf2942cd2080024c5b662ec936d8bea90cea52512a": (
+        "887ce15b89dc06ee5a7f916dd11190e07b59f01fb61307a74158fd7712046cf1",
+        "fb1b4e76140a70c648e3012f4a8e105fe6843ffd623f43c92c4696618917b926",
+        {117672: "scenario1-translation-v25_1-addons"}),
+    "16b0d1c3ba59062af5f02bb50b9bdfe101c826f200e75bb8a13a17e195b50596": (
+        "7ea10ef40e7ca21ec1b13386247f4f0b92c673d5c83d1d22c4273d4618e9a653",
+        "4212bd0aeeba9392c6b29cff3a2d34c260f820952c7217f3034f20139950e4f7",
+        {123940: "scenario2-translation-v25_1-addons-v1_003",
+         123872: "scenario2-translation-v25_1-addons-v2_000"}),
+    "e7f1e40a9cef12d6433eab2a0527bfb80f83d51512ddd44f04e74b6fa7698013": (
+        "6f7c3e12a13e1e850a6583dcd037550b9624ea1dd7fde0b66934fab748d18b45",
+        "371ddc4a53c7a8bd7409ed6c32e78b6ee040889665745defe9a4859adaa7ba4d",
+        {124272: "scenario3-translation-v25_1-addons-redump"}),
+}
+
+def modded_profile_id(manifest, identity):
+    record = MODDED_DISCS.get(identity)
+    if record is None:
+        return None
+    data, programs, layouts = record
+    if data_track_id(manifest) != data or program_candidates_id(manifest) != programs:
+        return None
+    return layouts.get(manifest['files'].get('1ST.BIN', {}).get('size'))
+
 def compatibility_profile(manifest, profiles=ROOT/'profiles'):
     """Choose a reviewed mapping for an isolated test of a changed data disc."""
     programs = program_candidates_id(manifest)
@@ -118,8 +145,9 @@ def unregistered_report(disc, manifest, profiles=ROOT/'profiles', *, redump_dat=
 def identify(disc, manifest, profiles=ROOT/'profiles'):
     identity = content_id(manifest)
     records = registered_profiles(profiles)
+    mapping = modded_profile_id(manifest, identity)
     for path, profile in records:
-        if profile.get('content_sha256') == identity:
+        if profile.get('content_sha256') == identity or profile['id'] == mapping:
             return path, profile
     matches = [(path, profile) for path, profile in records if matches_data_track(manifest, profile)]
     if len(matches) == 1:
@@ -131,7 +159,10 @@ def identify(disc, manifest, profiles=ROOT/'profiles'):
 def verify_inventory(work, profile):
     manifest = json.loads((Path(work)/'manifest.json').read_text())
     if profile.get('content_sha256'):
-        if content_id(manifest) != profile['content_sha256'] and not matches_data_track(manifest, profile):
+        identity = content_id(manifest)
+        mapping = modded_profile_id(manifest, identity)
+        if (identity != profile['content_sha256'] and not matches_data_track(manifest, profile)
+                and (not mapping or mapping != profile.get('id'))):
             raise ValueError('Inventory contents do not match the selected revision profile')
     else:
         hashes = json.loads((Path(work)/'hashes.json').read_text())

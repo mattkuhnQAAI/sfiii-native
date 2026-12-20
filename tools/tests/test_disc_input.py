@@ -14,6 +14,38 @@ import disc_input
 from disc_profile import content_id, verify_inventory, identify
 
 class DiscInputTests(unittest.TestCase):
+    def test_reported_mods_use_matching_inventory_and_boot_layout(self):
+        from disc_profile import MODDED_DISCS, modded_profile_id
+        expected = {
+            '7f70e6dc': {117672: 'scenario1-v25_1-addons'},
+            '16b0d1c3': {123940: 'scenario2-v25_1-addons-v1_003',
+                         123872: 'scenario2-v25_1-addons-v2_000'},
+            'e7f1e40a': {124272: 'scenario3-v25_1-addons-redump'},
+        }
+        for prefix, layouts in expected.items():
+            identity = next(key for key in MODDED_DISCS if key.startswith(prefix))
+            data, programs, _ = MODDED_DISCS[identity]
+            for size, filename in layouts.items():
+                manifest = {'files': {'1ST.BIN': {'size': size}}}
+                with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder, \
+                     patch('disc_profile.content_id', return_value=identity), \
+                     patch('disc_profile.data_track_id', return_value=data) as track, \
+                     patch('disc_profile.program_candidates_id', return_value=programs) as bins:
+                    path, profile = identify(None, manifest)
+                    self.assertEqual(path.stem, filename)
+                    Path(folder, 'manifest.json').write_text(json.dumps(manifest))
+                    self.assertEqual(verify_inventory(folder, profile), manifest)
+                    with self.assertRaises(ValueError):
+                        verify_inventory(folder, dict(profile, id='wrong'))
+                    bins.return_value = 'changed'
+                    self.assertIsNone(modded_profile_id(manifest, identity))
+                    bins.return_value = programs
+                    track.return_value = 'changed'
+                    self.assertIsNone(modded_profile_id(manifest, identity))
+                    track.return_value = data
+                    manifest['files']['1ST.BIN']['size'] += 1
+                    self.assertIsNone(modded_profile_id(manifest, identity))
+
     def test_chd_extracts_once_and_revalidates_cache(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);source=root/'disc 測試.CHD';source.write_bytes(b'synthetic compressed data')
