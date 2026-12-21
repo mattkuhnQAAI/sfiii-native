@@ -2,7 +2,11 @@
 
 Play Sega Saturn’s **Shining Force III** on Windows, Linux and Apple Silicon Macs. The launcher turns the SH-2 code on your own supported disc into a native game build. Preparation runs locally with bundled tools. You only need a CUE with its BIN tracks or a CHD.
 
-## What’s new in v0.9.6
+## What’s new in v0.9.7
+
+The launcher now recognizes the three Translation Project v25.1 disc fingerprints reported in [#29](https://github.com/mattkuhnQAAI/sfiii-native/issues/29) with the 2026 add-ons enabled. Support is **experimental**. The selection tests pass for all three scenarios, but gameplay on these exact discs is unverified.
+
+### Graphics improvements from v0.9.6
 
 - **Widescreen battles** keep terrain visible through fog when you target a spell or cancel an attack. The renderer extends nearby floor and wall textures into small gaps at the edges of 16:10 and 16:9 views.
 - **Cleaner terrain** reduces black seams and dotted outlines on animated ground as the camera rotates. Floor and wall filtering keeps character sprites and menus sharp.
@@ -10,9 +14,9 @@ Play Sega Saturn’s **Shining Force III** on Windows, Linux and Apple Silicon M
 
 ## Downloads
 
-[Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-win64.zip) · [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-linux-x86_64.tar.gz) · [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-darwin-aarch64.tar.gz)
+[Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.7/SFIII-Native-0.9.7-win64.zip) · [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.7/SFIII-Native-0.9.7-linux-x86_64.tar.gz) · [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.7/SFIII-Native-0.9.7-darwin-aarch64.tar.gz)
 
-[Release notes and checksums](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.6) · [All releases](https://github.com/mattkuhnQAAI/sfiii-native/releases) · [Windows setup](docs/DESKTOP.md) · [Linux and macOS setup](docs/POSIX.md)
+[Release notes and checksums](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.7) · [All releases](https://github.com/mattkuhnQAAI/sfiii-native/releases) · [Windows setup](docs/DESKTOP.md) · [Linux and macOS setup](docs/POSIX.md)
 
 ## Playing and updating
 
@@ -35,7 +39,7 @@ Play Sega Saturn’s **Shining Force III** on Windows, Linux and Apple Silicon M
 
 ## Registered game editions
 
-The launcher recognizes selected original and translated discs across all three scenarios. It checks disc contents, so different patches with the same version label can produce different results. The Premium Disc is reserved for future support.
+The launcher recognizes selected original and translated discs across all three scenarios. It checks disc contents, so different patches with the same version label can produce different results. The three add-on variants reuse existing profiles when the boot program size matches a known layout. The Premium Disc is reserved for future support.
 
 <details>
 <summary>View the 15 registered profiles and testing history</summary>
