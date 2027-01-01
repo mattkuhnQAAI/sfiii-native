@@ -1,0 +1,29 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Shining Force III: Premium Disc",
+  "system": "Saturn",
+  "type": "recomp",
+  "status": "in-progress",
+  "targets": [
+    "Windows"
+  ],
+  "approach": "Static recompilation of SH-2 programs to C++ with a native Saturn hardware runtime.",
+  "original": [
+    {
+      "region": "Japan",
+      "revision": "V1.00U",
+      "serial": "6106979"
+    },
+    {
+      "revision": "Translation Project v25.1"
+    }
+  ],
+  "maintainers": [
+    {
+      "link": "https://github.com/mattkuhnQAAI",
+      "name": "mattkuhnQAAI"
+    }
+  ],
+  "notes": "Experimental native Windows builds of the original Japanese and v25.1 translated Premium Disc have passed local checks covering startup, six content menus and the first-battle route. Broader content, save compatibility and other platforms remain unvalidated. Not included in the current public launcher release.",
+  "toolchain": "saturn-recomp"
+}
