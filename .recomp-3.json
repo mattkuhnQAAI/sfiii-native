@@ -1,0 +1,25 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Shining Force III: Scenario 3",
+  "system": "Saturn",
+  "type": "recomp",
+  "status": "released",
+  "targets": [
+    "Windows",
+    "Linux",
+    "macOS"
+  ],
+  "approach": "Static recompilation of SH-2 programs to C++ with a native Saturn hardware runtime.",
+  "original": [
+    {
+      "revision": "Translation Project v25.1"
+    }
+  ],
+  "maintainers": [
+    {
+      "link": "https://github.com/mattkuhnQAAI",
+      "name": "mattkuhnQAAI"
+    }
+  ],
+  "notes": "Scenario 3 of 3. Requires your own supported CUE/BIN or CHD. The launcher builds locally. Windows and Linux x86-64, macOS 13+ on Apple Silicon. Experimental support varies by disc revision and patch options."
+}
