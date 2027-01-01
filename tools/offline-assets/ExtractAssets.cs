@@ -143,11 +143,40 @@ internal static class ExtractAssets {
                     if(p!=null) {
                         bool ground=(mpd.GroundImageChunkDatas?.Length>0 || mpd.GroundTilesetChunkDatas?.Length>0 || mpd.BackgroundChunkDatas?.Length>0);
                         bool sky=(mpd.SkyChunkDatas?.Length>0 || mpd.ForegroundTileChunkDatas?.Length>0);
+                        // Shared sky bitmap with a missing palette. Require both indexed bytes
+                        // and the rendered donor image to match the known common artwork.
+                        bool recoveredSky=false;
+                        if(sky && p.SkyPalette==null && mpd.SkyChunkDatas?.Length==2 &&
+                           !(mpd.ForegroundTileChunkDatas?.Length>0) &&
+                           Hash(mpd.SkyChunkDatas.SelectMany(c=>c.DecompressedData.GetDataCopyOrReference()).ToArray())==
+                           "f1a2187d1fea8ef1b36b1000cedb363c4fa21783fc8f81b76391d7c1b20d293f") {
+                            var donorPath=Path.Combine(Path.GetDirectoryName(input)!,"FIELD.MPD");
+                            if(File.Exists(donorPath))try {
+                                using var donor=FileUtils.CreateFile(new ByteData(new ByteArray(File.ReadAllBytes(donorPath))),type.Value,contexts,scenario) as MPD_File;
+                                if(donor?.Planes?.SkyPalette!=null && donor.Planes.SkyImage is { } image &&
+                                   Hash(image.BitmapDataARGB1555)=="9705f88ba218b3486ec06cd90d364ea3e22f7b908cb4c4f8efa55c731f8ea1cb") {
+                                    Emit(image,"sky","backgrounds");
+                                    recoveredSky=true;
+                                }
+                            } catch(Exception ex) {warnings.Add("Shared sky: "+ex.Message);}
+                        }
+                        // This bitmap also occurs as a linear ground image on other discs.
+                        // Never interpret an arbitrary incomplete tileset as a bitmap.
+                        bool recoveredGround=false;
+                        if(p.GroundPalette!=null && p.GroundImage==null && p.GroundTiledImage==null &&
+                           mpd.GroundTileAssignmentChunks?.Length==0 && mpd.GroundTilesetChunkDatas?.Length==2 &&
+                           Hash(mpd.GroundTilesetChunkDatas.SelectMany(c=>c.DecompressedData.GetDataCopyOrReference()).ToArray())==
+                           "048837e5280d4d9c05674e6c9a41df56d73e2ae8952ee4ff1d38d4be6cb43197") {
+                            Emit(new MultiChunkTextureIndexed(mpd.GroundTilesetChunkDatas.Select(c=>c.DecompressedData).ToArray(),
+                                CommonLib.Types.TexturePixelFormat.Indexed8Bit,()=>p.GroundPalette,_=>{},
+                                zeroIsTransparent:false,isTiled:false),"ground","backgrounds");
+                            recoveredGround=true;
+                        }
                         if(ground && p.GroundPalette==null)warnings.Add("Ground/background palette unavailable; indexed artwork was not exported");
-                        if(sky && p.SkyPalette==null)warnings.Add("Sky/foreground palette unavailable; indexed artwork was not exported");
-                        if(ground && p.GroundImage==null && p.BackgroundImage==null && p.GroundTiledImage?.Tileset==null)
+                        if(sky && !recoveredSky && p.SkyPalette==null)warnings.Add("Sky/foreground palette unavailable; indexed artwork was not exported");
+                        if(ground && !recoveredGround && p.GroundImage==null && p.BackgroundImage==null && p.GroundTiledImage?.Tileset==null)
                             warnings.Add("Ground/background payload present but no image could be decoded");
-                        if(sky && p.SkyImage==null && p.ForegroundTiledImage?.Tileset==null)
+                        if(sky && !recoveredSky && p.SkyImage==null && p.ForegroundTiledImage?.Tileset==null)
                             warnings.Add("Sky/foreground payload present but no image could be decoded");
                         if(p.GroundPalette!=null) {
                             Emit(p.GroundImage,"ground","backgrounds");Emit(p.BackgroundImage,"background","backgrounds");

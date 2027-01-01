@@ -48,13 +48,13 @@ Download the **Windows ZIP asset** from the current release, rather than GitHub'
 3. Click **Prepare game**. Disc checks, extraction, native code generation and compilation happen locally and offline. Progress appears in the window; preparation can take several minutes.
 4. When ready, click **Play**. Controller setup and save import are available from the same window.
 
-Windows 10 (1903 or newer)/11 x64 with .NET Framework 4.8 and a suitable Vulkan/Direct3D 12 driver is the target. The application is unsigned, so Windows may identify it as an unknown publisher. No BIOS file is required. The current Windows package accepts the registered Scenario 1 USA V1.001, Scenario 2 translated-v24 and Scenario 3 translated-v25.1 revisions described above. The Premium Disc, other patches, parent/delta CHDs and ISO input are unsupported.
+Windows 10 (1903 or newer)/11 x64 with .NET Framework 4.8 and a suitable Vulkan/Direct3D 12 driver is the target. The application is unsigned, so Windows may identify it as an unknown publisher. No BIOS file is required. The current Windows package accepts the registered Scenario 1 USA V1.001, Scenario 2 translated-v24 and Scenario 3 translated-v25.1 revisions described above. Choose the Japanese or translated Premium Disc edition in the fourth slot. Use separate folders for each. Unrecognized patches, parent/delta CHDs and ISO input are unsupported.
 
 Keep both the application and game-data folders. The original disc dump remains necessary while playing. Saves live in the separate game-data folder, not inside the downloadable package. Reopening the app remembers the selected paths. Changing a disc's location requires preparing its new path again. Updates retain the old build and saves. Native states and replay checkpoints are tied to their exact executable/disc identity: create a new quick state after an update. Older slots stay intact for their original build. Loading a native state restores its captured internal/cartridge memory; exact pre-load backups remain in that session folder.
 
 If an image fails identification, **Test disc compatibility** checks the selected disc in a fresh folder under `compatibility-tests`. It can compile and test startup when the boot header and program files match a reviewed profile. A passed startup is recorded in `compatibility-result.json`. For discs that still need a mapping, share the `unregistered-disc.json` report.
 
-You can supply your own front covers as `artwork/scenario-1.png` through `artwork/scenario-4.png` beside the Windows launcher. Slot 4 is the reserved Premium Disc card.
+You can supply your own front covers as `artwork/scenario-1.png` through `artwork/scenario-4.png` beside the Windows launcher. Slot 4 is the Premium Disc card.
 
 The Windows Save Manager has separate **Import BIN / YSBAK…** and **Export saves as BIN…** buttons. Select **Cartridge memory** or **Internal memory** before the operation. Use F5/F9 in the game for native quick states.
 

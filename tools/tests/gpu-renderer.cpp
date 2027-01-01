@@ -54,7 +54,7 @@ static void animated_floor_edges(sf3::GpuRenderer& gpu) {
         const auto original = rendered(gpu, frame, 1);
         gpu.surface_filter(true);
         const auto filtered = rendered(gpu, frame, 4);
-        check(plain.px != filtered.px, "Animated floor correction must activate in both phases");
+        check(plain.px == filtered.px, "Animated floor correction must also work with filtering off");
         check(rendered(gpu, frame, 1).px == original.px, "Animated floor changed at 1x");
         for (int y = 2; y < 98; ++y) for (int x = 2; x < 194; ++x)
             check(filtered.px[y*filtered.w+x] == rgb555(ground), "Dotted tile edge survived filtering");
@@ -82,6 +82,37 @@ int main(int argc,char** argv) {
         std::printf("GPU %s: %s\n",gpu.backend(),gpu.adapter());
         unsigned cases=0;
         animated_floor_edges(gpu);
+        for (uint16_t marker : {0xC252,0xA54B,0xFFE7}) {
+            const int w=marker==0xFFE7?32:48, edge=w==32?31:46;
+            auto f=fixture(50,50);
+            auto q=quad({},w,w,0,0,w,w);
+            q.gpu_flags=w==32?0x214A8:0x2142C;
+            q.clip[4]=q.clip[5]=49;
+            auto& pixels=q.texture->raw;
+            pixels.assign(w*w,0xA529);
+            for(int y=1;y<w;y+=2)pixels[y*w+edge]=marker;
+            f.hd->quads.push_back(q);
+            gpu.surface_filter(false);
+            auto dots=[&](){auto r=rendered(gpu,f,9);return std::count(r.px.begin(),r.px.end(),rgb555(marker));};
+            check(dots()==0,"Water edge survived 9x");
+            check(pixels[w+edge]==marker,"Water source modified");
+            f.hd->quads[0].gpu_flags=0x80;
+            check(dots()>0,"Water correction leaked to sprite");
+            f.hd->quads[0].gpu_flags=q.gpu_flags;
+            pixels[(w-1)*w+edge]=0xA529;
+            check(dots()>0,"Partial stripe removed");
+            if (w == 32) {
+                for (int i=31;i<1024;i+=64) {
+                    pixels[i]=i%128==31?0xE106:0xD445;
+                    pixels[i+32]=i%128==31?0xD000:0xC804;
+                }
+                marker=0xD000;
+                check(dots()==0,"Dark animated water edge survived");
+                pixels.back()=0xD445;
+                check(dots()>0,"Incomplete dark edge was removed");
+            }
+            gpu.surface_filter(true);
+        }
         ++cases;
         {
             auto f=fixture(12,6);

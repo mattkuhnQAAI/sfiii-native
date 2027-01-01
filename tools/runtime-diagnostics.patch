@@ -3539,7 +3539,7 @@ index 15c677f..e3e9819 100644
          Pt r{step_to(b.x, cc.x, i, n), step_to(b.y, cc.y, i, n)};
          int v = c.textured ? (int)((int64_t)i * c.h / (n + 1)) : 0;
 diff --git a/runtime/src/video/vdp2.cpp b/runtime/src/video/vdp2.cpp
-index 4c8bcb1..0f33791 100644
+index 4c8bcb1..6aa2776 100644
 --- a/runtime/src/video/vdp2.cpp
 +++ b/runtime/src/video/vdp2.cpp
 @@ -5,9 +5,10 @@
@@ -4039,7 +4039,7 @@ index 4c8bcb1..0f33791 100644
                               (uint8_t)reg(0xD2), (uint8_t)(reg(0xD2) >> 8)};
      uint8_t cc_wctl = (uint8_t)(reg(0xD6) >> 8);
      uint16_t sdctl = reg(0xE2);
-@@ -428,10 +778,65 @@ void vdp2_compose(Frame& f) {
+@@ -428,10 +778,72 @@ void vdp2_compose(Frame& f) {
      // top or second image of a colour calculation
      static const int kGradLayer[8] = {L_SPRITE, -1, L_NBG0, -1, L_NBG1, L_NBG2, L_NBG3, -1};
      int grad = reg(0xEC) & 0x8000 && hreso < 2 && cram_mode() == 0 ? kGradLayer[reg(0xEC) >> 12 & 7] : -1;
@@ -4064,9 +4064,16 @@ index 4c8bcb1..0f33791 100644
 +        indexed_sprite=attributes;indexed_available=true;q.texture=converted;q.gpu_eligible=true;
 +    }
 +    if(expand) {
-+        unsigned world=0;if(f.hd)for(const auto& q:f.hd->quads)world+=q.gpu_eligible && ((q.gpu_flags>>16)&15)==2;
-+        // Keep movies, flat screens and unsupported video modes at original framing.
-+        if(!gpu || scale!=1 || !rbg.on || world<3) {f=Frame{};return;}
++        unsigned world=0, terrain=0;
++        if(f.hd)for(const auto& q:f.hd->quads) {
++            if(!q.gpu_eligible || ((q.gpu_flags>>16)&15)!=2)continue;
++            ++world;
++            // Indoor battles can draw the floor entirely with projected
++            // VDP1 tiles. Animated colors must never select the viewport.
++            if(q.gpu_flags==0x2142C && q.texture && q.texture->w==48 && q.texture->h==48 &&
++               q.texture->raw.size()==2304) ++terrain;
++        }
++        if(!gpu || scale!=1 || world<3 || (!rbg.on && terrain<3)) {f=Frame{};return;}
 +    }
 +    if(gpu) {f.hd->composition.resize(f.w*f.h);if(indexed_available)f.hd->palette_composition.resize(f.w*f.h);}
 +    const bool reuse=expand && current && current!=&f && current->origin_x==0 && current->w==f.native_w && current->h==f.h

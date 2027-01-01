@@ -63,13 +63,14 @@ def configure_args(generated, build, payload=PAYLOAD):
     return args
 
 
-def prepare(source, work, scenario):
+def prepare(source, work, scenario, premium_edition=None):
     manifest = json.loads((PAYLOAD/'package.json').read_text())
     arch = {'arm64':'aarch64','AMD64':'x86_64'}.get(platform.machine(), platform.machine())
     if manifest['platform'] != sys.platform or manifest['arch'] != arch:
         raise ValueError('This application package is for another operating system or CPU architecture.')
     work = common.external_work(work, package_root())
     with lock(work):
+        common.recover_install(work)
         source = Path(source).resolve(strict=True)
         common.status('identify', 'Checking your disc locally...')
         with (work/'disc-input.log').open('w', encoding='utf-8') as log:
@@ -77,6 +78,8 @@ def prepare(source, work, scenario):
         profile = common.disc_revision(cue,work)
         if profile['scenario'] != scenario:
             raise ValueError('The disc does not match the selected scenario.')
+        if premium_edition and profile['id'] != 'premium-'+premium_edition:
+            raise ValueError('Switch the Premium Disc edition to match the selected image.')
         if (work/'game.json').exists():
             previous = json.loads((work/'game.json').read_text())
             previous_content = previous.get('disc_content_sha256')
@@ -87,8 +90,7 @@ def prepare(source, work, scenario):
         key = manifest['build_id']+'-'+profile['id']
         if profile['disc_content_sha256'] != profile['content_sha256']:
             key += '-' + profile['disc_content_sha256']
-        stage, build = work/'preparation'/key, work/('build-desktop-'+key)
-        stage.mkdir(parents=True, exist_ok=True)
+        stage, build = common.candidate_paths(work, key)
         python, cmake = PAYLOAD/'python/bin/python3', PAYLOAD/'cmake/bin/cmake'
         env = environment()
         with (stage/'setup.log').open('w', encoding='utf-8') as log:
@@ -108,22 +110,17 @@ def prepare(source, work, scenario):
             common.status('build', 'Building your game. No manual compiler setup is needed...')
             common.run([cmake,'--build',build,'--target','saturn','controller_setup','controller_selftest','replay_checkpoint','--parallel',str(min(4,os.cpu_count() or 1))],env,log,'build',progress=True)
             shutil.copytree(PAYLOAD/'sdl/lib', build/'lib', dirs_exist_ok=True, symlinks=True)
-            smoke = stage/'boot-check'
-            smoke.mkdir(exist_ok=True)
             common.status('check', 'Checking startup...')
-            common.run([build/'saturn','--headless','--cue',cue,'--save',smoke/'backup.bin','--settings','-',
-                        '--vblanks',str(profile.get('boot_check_vblanks',120)),'--out',smoke,'--log',smoke/'run.log'],env,log,'boot-check')
+            common.check_startup(build/'saturn', cue, stage, profile.get('boot_check_vblanks',120), env, log)
             # Never seed ordinary progress with boot-check or historical replay data.
-            old = (work/'native-build.txt').read_text().strip() if (work/'native-build.txt').exists() else None
-            common.atomic_json(stage/'activation.json',dict(previous_build=old,new_build=build.name,live_backups_replaced=False))
-            shutil.copyfile(APP/'.local/controllerdb/gamecontrollerdb.txt',work/'gamecontrollerdb.txt')
-            common.atomic_json(work/'game.json',dict(cue=str(cue),source=str(source),profile_id=profile['id'], disc_content_sha256=profile['disc_content_sha256']))
-            temporary = work/'native-build.txt.part'
-            temporary.write_text(build.name)
-            os.replace(temporary, work/'native-build.txt')
-            common.atomic_json(work/'desktop-ready.json',dict(build_id=manifest['build_id'],build_directory=build.name,
+            install = stage/'install'
+            install.mkdir()
+            shutil.copyfile(APP/'.local/controllerdb/gamecontrollerdb.txt',install/'gamecontrollerdb.txt')
+            common.atomic_json(install/'game.json',dict(cue=str(cue),source=str(source),profile_id=profile['id'], disc_content_sha256=profile['disc_content_sha256']))
+            common.atomic_json(install/'desktop-ready.json',dict(build_id=manifest['build_id'],build_directory=build.name,
                                executable_sha256=common.sha(build/'saturn'),profile_id=profile['id'],cue=str(cue),
                                source=str(source),version=manifest['version'],platform=sys.platform,arch=arch))
+            common.publish_install(work, stage, build)
         common.status('ready', 'Ready to play. Gameplay compatibility on this platform remains experimental.')
 
 
@@ -132,10 +129,11 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(__doc__)
     p.add_argument('--cue',type=Path,required=True)
     p.add_argument('--work',type=Path,required=True)
-    p.add_argument('--scenario',type=int,choices=[1,2,3],required=True)
+    p.add_argument('--premium-edition',choices=['jp','en'])
+    p.add_argument('--scenario',type=int,choices=[1,2,3,4],required=True)
     a = p.parse_args()
     try:
-        prepare(a.cue,a.work,a.scenario)
+        prepare(a.cue,a.work,a.scenario,a.premium_edition)
     except Exception as e:
         common.status('error',str(e))
         sys.exit(1)

@@ -24,6 +24,8 @@ def within(path, root):
 
 
 def selected_build(work):
+    if (work/'preparation/pending-build.txt').exists():
+        raise ValueError('Interrupted installation. Run Prepare again to recover.')
     name = (work/'native-build.txt').read_text().strip()
     if not re.fullmatch(r'build-[A-Za-z0-9_-]+', name):
         raise ValueError('Invalid native build selection.')

@@ -7,11 +7,15 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tarfile
 import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+from package_sources import package_source, package_dependencies, verify_payload
+
 
 def sha(path):
     with Path(path).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -66,6 +70,7 @@ def extract(archive,destination,spec):
 
 def main():
     p=argparse.ArgumentParser(__doc__)
+    p.add_argument('--development',action='store_true',help='Validate local tracked and non-ignored files instead of a clean release commit')
     p.add_argument('--out',type=Path,required=True);p.add_argument('--cache',type=Path,required=True)
     p.add_argument('--zip',action='store_true',help='Also create an external ZIP after building the application')
     p.add_argument('--icon',type=Path,help='Optional local branding ICO outside the source repository')
@@ -85,24 +90,12 @@ def main():
         cover_resources.append(f'/resource:{cover},SFIII.Launcher.{name},private')
     if out.exists():raise ValueError('Choose a new package output folder to preserve earlier builds')
     cache.mkdir(parents=True,exist_ok=True);out.mkdir(parents=True)
-    payload=out/'payload';app=payload/'app';app.mkdir(parents=True)
+    payload=out/'payload';app=payload/'app'
+    source_report=package_source(ROOT,app,a.development)
     if icon is not None:(payload/'app-icon.ico').write_bytes(icon)
-    lock=json.loads((ROOT/'desktop/dependencies.json').read_text())
-    upstream=json.loads((ROOT/'dependencies.json').read_text())
-    names=sorted(set(subprocess.check_output(['git','ls-files','-z','--cached','--others','--exclude-standard'],cwd=ROOT).decode().split('\0'))-{''})
-    for name in names:
-        target=app/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/name,target)
-    # Source dependencies only: no Git metadata, captures, generated programs or local builds.
-    runtime=ROOT/'.local/saturn-recomp'
-    if subprocess.check_output(['git','-C',str(runtime),'rev-parse','HEAD']).decode().strip()!=upstream['runtime']['commit']:
-        raise ValueError('Unexpected upstream runtime revision')
-    subprocess.run(['git','-C',str(runtime),'apply','--reverse','--check',str(ROOT/'tools/runtime-diagnostics.patch')],check=True)
-    rt=app/'.local/saturn-recomp';rt.mkdir(parents=True)
-    for name in ['runtime','src']:
-        shutil.copytree(runtime/name,rt/name,ignore=shutil.ignore_patterns('__pycache__','*.pyc','.git'))
-    for name in ['LICENSE','THIRD_PARTY.md']:shutil.copyfile(runtime/name,rt/name)
-    db=app/'.local/controllerdb';db.mkdir()
-    for name in ['gamecontrollerdb.txt','LICENSE']:shutil.copyfile(ROOT/'.local/controllerdb'/name,db/name)
+    lock=json.loads((app/'desktop/dependencies.json').read_text())
+    upstream=json.loads((app/'dependencies.json').read_text())
+    package_dependencies(ROOT,app,upstream,source_report)
     dependency_hashes={}
     for spec in lock['archives']:
         archive=cache/spec['archive']
@@ -125,19 +118,19 @@ def main():
         for fmt in ['dxil','spv']:
             command=[str(dxc),'-T','ps_6_0','-E','main','-O3']
             if fmt=='spv':command+=['-spirv','-fspv-target-env=vulkan1.0']
-            subprocess.run(command+[str(ROOT/'native'/f'{name}.hlsl'),'-Fo',str(shaders/f'{name}.{fmt}')],check=True)
+            subprocess.run(command+[str(app/'native'/f'{name}.hlsl'),'-Fo',str(shaders/f'{name}.{fmt}')],check=True)
     csc=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     icon_args=['/win32icon:'+str(payload/'app-icon.ico')] if icon is not None else []
     subprocess.run([str(csc),'/nologo','/target:winexe','/platform:x64','/optimize+','/debug-','/codepage:65001',*icon_args,*cover_resources,
                     '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',
-                    '/win32manifest:'+str(ROOT/'desktop/launcher.manifest'),'/out:'+str(out/'SFIII Native.exe'),str(ROOT/'desktop/Launcher.cs')],check=True)
+                    '/win32manifest:'+str(app/'desktop/launcher.manifest'),'/out:'+str(out/'SFIII Native.exe'),str(app/'desktop/Launcher.cs')],check=True)
     fingerprint=hashlib.sha256()
     for name in sorted(x.relative_to(payload).as_posix() for x in payload.rglob('*') if x.is_file() and x.suffix not in {'.pyc'}):
         # Large tool binaries are pinned by the dependency archive hashes; hash app/runtime/shaders here.
         if name.split('/')[0] in {'app','shaders'} or name=='app-icon.ico':
             fingerprint.update(name.encode());fingerprint.update(bytes.fromhex(sha(payload/name)))
     fingerprint.update(json.dumps(dependency_hashes,sort_keys=True).encode())
-    manifest=dict(version=lock['version'],build_id=fingerprint.hexdigest()[:16],dependencies=dependency_hashes,
+    manifest=dict(source=source_report,version=lock['version'],build_id=fingerprint.hexdigest()[:16],dependencies=dependency_hashes,
                   runtime_commit=upstream['runtime']['commit'],game_data_included=False,generated_game_code_included=False)
     (payload/'package.json').write_text(json.dumps(manifest,indent=2)+'\n')
     (out/'START HERE.txt').write_text(
@@ -154,8 +147,8 @@ def main():
         'Your saves and checkpoints stay in the separate game-data folder.\n'
         'Controller setup and Import saves are available after preparation.\n'
         'This package is unsigned; Windows may show an unknown-publisher prompt.\n',encoding='utf-8')
-    shutil.copyfile(ROOT/'LICENSE',out/'LICENSE.txt');shutil.copyfile(ROOT/'THIRD_PARTY.md',out/'THIRD_PARTY.md')
-    shutil.copytree(ROOT/'LICENSES',out/'LICENSES')
+    shutil.copyfile(app/'LICENSE',out/'LICENSE.txt');shutil.copyfile(app/'THIRD_PARTY.md',out/'THIRD_PARTY.md')
+    shutil.copytree(app/'LICENSES',out/'LICENSES')
     for notice in lock.get('licenses',[]):
         file=cache/notice['file']
         if not file.exists():
@@ -164,6 +157,7 @@ def main():
         shutil.copyfile(file,out/'LICENSES'/notice['file'])
     # Publish-time inventory of shipped files; generated data can never be an input to this packager.
     inventory={str(x.relative_to(out)).replace('\\','/'):sha(x) for x in out.rglob('*') if x.is_file()}
+    verify_payload(app,source_report,inventory)
     (out/'PACKAGE-FILES.json').write_text(json.dumps(inventory,indent=2)+'\n')
     if a.zip:
         result=shutil.make_archive(str(out), 'zip',root_dir=out.parent,base_dir=out.name)
