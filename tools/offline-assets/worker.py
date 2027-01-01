@@ -197,7 +197,9 @@ class Job:
                 atomic_json(folder/'identity.json',dict(profile=profile_name,scenario=number,
                     source=str(source['disc']),cue=str(cue),content_sha256=revision,manifest=contents))
                 records=[r for r in disc.iso.walk() if not r.is_dir and not disc.is_cdda(r)]
-                records.sort(key=lambda r:(0 if r.path.upper().endswith('.MPD') else 1,r.path))
+                # The common sky palette must be available before maps with missing palettes.
+                records.sort(key=lambda r: (0 if Path(r.path).name.upper() == 'FIELD.MPD'
+                                            else 1 if r.path.upper().endswith('.MPD') else 2, r.path))
                 catalog={};files=[];requested=0
                 for i,record in enumerate(records,1):
                     self.check_stop();relative=safe_disc_path(record.path)

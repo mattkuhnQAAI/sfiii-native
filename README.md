@@ -1,12 +1,15 @@
-# Shining Force III Recomp — Scenarios 1, 2 & 3
+# Shining Force III Recomp — Scenarios 1–3 and Premium Disc
 
 Play Sega Saturn’s **Shining Force III** on Windows, Linux and Apple Silicon Macs. The launcher turns the SH-2 code on your own supported disc into a native game build. Preparation runs locally with bundled tools. You only need a CUE with its BIN tracks or a CHD.
 
-## What’s new in v0.9.7
+## What’s new in v1.0.0
 
-The launcher now recognizes the three Translation Project v25.1 disc fingerprints reported in [#29](https://github.com/mattkuhnQAAI/sfiii-native/issues/29) with the 2026 add-ons enabled. Support is **experimental**. The selection tests pass for all three scenarios, but gameplay on these exact discs is unverified.
+- **Premium Disc** now has Japanese and translated editions in the launcher. Select the fourth card, choose your edition and prepare it in a separate folder.
+- **Battle graphics** improve animated water, reduce dotted terrain edges with filtering on or off, and keep widescreen active through more battle camera changes.
+- **Disc recognition** fixes the root boot-file lookup for all three sets of Translation Project v25.1 add-ons reported in [#29](https://github.com/mattkuhnQAAI/sfiii-native/issues/29). The submitted inventories pass identification. Gameplay on those exact discs remains unverified.
+- **Preparation and recovery** improve startup checks and recovery after an interrupted installation. Release packaging checks the source revision and runtime patch before building.
 
-### Graphics improvements from v0.9.6
+### Display options
 
 - **Widescreen battles** keep terrain visible through fog when you target a spell or cancel an attack. The renderer extends nearby floor and wall textures into small gaps at the edges of 16:10 and 16:9 views.
 - **Cleaner terrain** reduces black seams and dotted outlines on animated ground as the camera rotates. Floor and wall filtering keeps character sprites and menus sharp.
@@ -14,9 +17,9 @@ The launcher now recognizes the three Translation Project v25.1 disc fingerprint
 
 ## Downloads
 
-[Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.7/SFIII-Native-0.9.7-win64.zip) · [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.7/SFIII-Native-0.9.7-linux-x86_64.tar.gz) · [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.7/SFIII-Native-0.9.7-darwin-aarch64.tar.gz)
+[Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v1.0.0/SFIII-Native-1.0.0-win64.zip) · [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v1.0.0/SFIII-Native-1.0.0-linux-x86_64.tar.gz) · [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v1.0.0/SFIII-Native-1.0.0-darwin-aarch64.tar.gz)
 
-[Release notes and checksums](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.7) · [All releases](https://github.com/mattkuhnQAAI/sfiii-native/releases) · [Windows setup](docs/DESKTOP.md) · [Linux and macOS setup](docs/POSIX.md)
+[Release notes and checksums](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v1.0.0) · [All releases](https://github.com/mattkuhnQAAI/sfiii-native/releases) · [Windows setup](docs/DESKTOP.md) · [Linux and macOS setup](docs/POSIX.md)
 
 ## Playing and updating
 
@@ -39,7 +42,7 @@ The launcher now recognizes the three Translation Project v25.1 disc fingerprint
 
 ## Registered game editions
 
-The launcher recognizes selected original and translated discs across all three scenarios. It checks disc contents, so different patches with the same version label can produce different results. The three add-on variants reuse existing profiles when the boot program size matches a known layout. The Premium Disc is reserved for future support.
+The launcher recognizes selected original and translated discs across all three scenarios. It checks disc contents, so different patches with the same version label can produce different results. The three add-on variants reuse existing profiles when the boot program size matches a known layout. The Premium Disc has separate profiles for the Japanese and translated releases.
 
 <details>
 <summary>View the 15 registered profiles and testing history</summary>
@@ -58,7 +61,8 @@ The launcher recognizes selected original and translated discs across all three 
 | Scenario 3 — original Japanese GS-9203 V1.001 | Experimental. Local compilation and opening-route checks passed. Full campaign and save transfers remain unvalidated. |
 | Scenario 3 — Translation Project v25.1, Redump base | Experimental exact profile from contributor PR #16, separate from the previously supplied image. Local gameplay validation unavailable. |
 | V25.1 + V25+ default add-ons — Scenario 1 USA, Scenario 2 V1.003/V2.000, Scenario 3 Redump | Four experimental exact profiles from contributor PR #19. Experimental; another add-on selection produces a different identity and remains unregistered. Maintainer disc/gameplay fixtures unavailable. |
-| Premium Disc / unregistered revisions | No profile. Deferred until separately identified and tested. |
+| Premium Disc — Japanese and translated | Experimental. Menu and battle coverage is limited. |
+| Other revisions | Exact matches or reviewed compatible layouts only. |
 
 Windows can test compatible program mappings in an isolated folder. Unknown revisions produce a local `unregistered-disc.json` report.
 

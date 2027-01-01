@@ -1,5 +1,5 @@
 {
-  "version": "0.9.7",
+  "version": "1.0.0",
   "git": {
     "sdl": {
       "url": "https://github.com/libsdl-org/SDL.git",

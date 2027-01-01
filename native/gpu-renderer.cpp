@@ -37,11 +37,42 @@ static bool has_floor_dots(const HdQuad& quad) {
     return std::all_of(pixels.begin(), pixels.end(), [](uint16_t value) { return value & 0x8000; });
 }
 
-static void smooth_floor_dots(uint32_t* pixels) {
-    for (int i = 0; i < 12; ++i) {
-        int at = (2 * i + 1) * 24 + floor_dot_column[i];
-        uint32_t above = pixels[at - 24];
-        uint32_t below = i == 11 ? above : pixels[at + 24];
+// The 48px animated water tile has one alternating bright or dark texel on every
+// odd row. At high resolution those samples form a dashed line across
+// adjoining tiles. Require the whole strip and direct, shaded terrain.
+static bool has_water_dots(const HdQuad& quad) {
+    const auto& t = *quad.texture;
+    // Close-up battle water uses the last column of a 32px tile.
+    const bool battle = t.w == 32 && quad.gpu_flags == 0x214A8;
+    if (t.h != t.w || (!battle && (t.w != 48 || quad.gpu_flags != 0x2142C))) return false;
+    const int column = battle ? 31 : 46;
+    const auto marker = t.raw[t.w + column];
+    // The dark phase shades every other edge pixel according to the
+    // preceding water color. Require all 16 pairs, including the last.
+    if (battle && marker != 0xFFE7) {
+        for (int i = 31; i < 1024; i += 64) {
+            const auto water = t.raw[i], shadow = t.raw[i + 32];
+            if (water < 0xCC00 || water >= 0xF800 || shadow < 0xC400 ||
+                shadow >= 0xDC00 || shadow >> 10 >= water >> 10 ||
+                (water & 31) > 6 || (shadow & 31) > 5 ||
+                ((water >> 5) & 31) > 18 || ((shadow >> 5) & 31) > 5) return false;
+        }
+        return true;
+    }
+    if (!battle && marker != 0xC252 && marker != 0xA54B) return false;
+    for (int y = 1; y < t.h; y += 2) {
+        const auto at = y * t.w + column;
+        if (t.raw[at] != marker || t.raw[at - t.w] == marker ||
+            !(t.raw[at - t.w] & 0x8000)) return false;
+    }
+    return true;
+}
+
+static void smooth_floor_dots(uint32_t* pixels, int width) {
+    for (int y = 1; y < width; y += 2) {
+        int at = y * width + (width == 48 ? 46 : width == 32 ? 31 : floor_dot_column[y / 2]);
+        uint32_t above = pixels[at - width];
+        uint32_t below = y + 1 == width ? above : pixels[at + width];
         // Average each channel without carrying between packed components.
         pixels[at] = (above & below) + (((above ^ below) & 0x7BDE) >> 1);
     }
@@ -197,12 +228,12 @@ SDL_Texture* GpuRenderer::render(const Frame& f,int scale) {
             if(!outside)continue;
             data[at+35]=f.native_w;
         }
-        const bool smooth_edge = surface_filter_ && scale > 1 && has_floor_dots(q);
+        const bool smooth_edge = scale > 1 && (has_water_dots(q) || has_floor_dots(q));
         unsigned mode=(q.hflip?1u:0u)|(q.gpu_flags&0x80?2u:0u)|(smooth_edge?4u:0u);
         auto [it,added]=textures[q.texture.get()].emplace(mode,uint32_t(tex.size()));
         if(added) {
             const auto base=tex.size();tex.insert(tex.end(),q.texture->raw.begin(),q.texture->raw.end());
-            if(smooth_edge) smooth_floor_dots(tex.data()+base);
+            if(smooth_edge) smooth_floor_dots(tex.data()+base,q.texture->w);
             if(!(mode&2))for(int y=0;y<q.texture->h;++y) {
                 unsigned ends=0;
                 for(int x=0;x<q.texture->w;++x) {

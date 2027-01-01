@@ -32,6 +32,8 @@
 !/native/
 !/profiles/
 /profiles/*
+!/profiles/premium-jp.json
+!/profiles/premium-en.json
 !/profiles/surface-materials.txt
 !/profiles/usa-v1.001.json
 !/profiles/scenario1-v25_1.json
@@ -62,6 +64,7 @@
 !/tools/widescreen-site-review.py
 !/tools/tests/windows-gpu-preference.ps1
 !/tools/check-source-package.py
+!/tools/package_sources.py
 !/tools/dev-env.ps1
 !/tools/generate.py
 !/tools/module_entries.py

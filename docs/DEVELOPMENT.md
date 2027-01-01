@@ -4,6 +4,12 @@ Only reusable source, scripts, synthetic tests, pinned dependency identifiers an
 
 Before pushing, run `python tools/check-source-package.py --tracked` and inspect `git diff --cached --stat`. This checks the selected publication files for binary data, game/build outputs, machine-specific paths and common credential patterns. It is an additional guard, not proof that arbitrary future files are appropriate to publish. Never force-add game files around the ignore rules.
 
+Both desktop packagers require a clean source checkout for release builds. They validate the selected commit and copy its Git file contents into the package. For local experiments, pass `--development` to include tracked working files and non-ignored additions under the same publication checks. The resulting package metadata identifies development builds separately. Use a new external output directory on each attempt.
+
+Keep the local runtime at the pinned revision with the matching patch applied. Packaging reconstructs that patch in a disposable clone, checks its Git object IDs, compares the shipped paths against local sources, and takes the reconstructed bytes. Existing POSIX dependency folders are never patched during packaging. A revision mismatch or unrelated change in packaged runtime files stops the build. Preserve local work and investigate before retrying.
+
+The `source` field in `payload/package.json` records the selection mode, release commit when applicable, dependency revisions and SHA-256 hashes relative to `payload/app`. The final package inventory must match those hashes. Compare this field across platforms separately from platform-specific executables, compilers, shaders, signing and archives.
+
 Disc preparation first checks the exact content ID. Profiles can also include a `data_track_sha256` fingerprint of the boot header and every filesystem file. This allows a single reviewed profile to cover copies that differ in CD audio. A fallback must match exactly one profile. For a region, translation, or add-on that changes the boot header or filesystem data, use the launcher's `unregistered-disc.json` report to review the new revision. Prepared builds and artwork matching retain the full disc identity.
 
 For an unknown disc, put a local Redump Sega Saturn XML DAT named `redump-saturn.dat` in the selected game-data folder, or pass `--redump-dat PATH` to `tools/probe.py`. The report compares the raw first data track with DAT sizes and SHA-1 hashes. A match identifies the data track only. Audio and native boot compatibility require separate checks.

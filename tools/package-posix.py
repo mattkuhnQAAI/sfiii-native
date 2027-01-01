@@ -14,6 +14,9 @@ import tarfile
 import urllib.request
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+from package_sources import package_source, package_dependencies, verify_payload
+
 
 
 def metal_binding_flags(name):
@@ -78,25 +81,24 @@ def unpack(cache,name,spec):
     return destination
 
 
-def bootstrap(cache):
-    upstream=json.loads((ROOT/'dependencies.json').read_text())
+def bootstrap(upstream, patch):
     for name in ['runtime','controllers']:
         spec=upstream[name]
         destination=ROOT/'.local'/spec['directory']
-        if not destination.exists():
+        fresh = not destination.exists()
+        if fresh:
             destination.parent.mkdir(exist_ok=True)
             run(['git','clone','--no-checkout',spec['url'],destination])
             run(['git','-C',destination,'checkout','--detach',spec['commit']])
-        if name=='runtime':
-            patch=ROOT/'tools/runtime-diagnostics.patch'
-            applied=subprocess.run(['git','-C',str(destination),'apply','--reverse','--check',str(patch)],capture_output=True).returncode==0
-            if not applied:run(['git','-C',destination,'apply',patch])
         if subprocess.check_output(['git','-C',str(destination),'rev-parse','HEAD'],text=True).strip()!=spec['commit']:
             raise ValueError('Wrong upstream source revision.')
+        if fresh and name=='runtime':
+            run(['git','-C',destination,'apply',patch])
 
 
 def main():
     p=argparse.ArgumentParser(__doc__)
+    p.add_argument('--development',action='store_true',help='Validate local tracked and non-ignored files instead of a clean release commit')
     p.add_argument('--out',type=Path,required=True)
     p.add_argument('--cache',type=Path,required=True)
     p.add_argument('--covers',type=Path,help='External launcher cover folder for distribution builds')
@@ -105,14 +107,19 @@ def main():
     if sys.platform not in {'linux','darwin'}:raise ValueError('Build this package on Linux or macOS.')
     arch={'arm64':'aarch64'}.get(platform.machine(),platform.machine())
     name=sys.platform+'-'+arch
-    lock=json.loads((ROOT/'desktop/posix-dependencies.json').read_text())
-    specs=lock['platforms'][name]
     out,cache=external(a.out),external(a.cache)
     out.mkdir(parents=True,exist_ok=False)
     cache.mkdir(parents=True,exist_ok=True)
-    bootstrap(cache)
     package=out/('SFIII Native.app' if sys.platform=='darwin' else 'SFIII Native')
     resources=package/'Contents/Resources' if sys.platform=='darwin' else package
+    payload=resources/'payload'
+    app=payload/'app'
+    source_report=package_source(ROOT,app,a.development)
+    lock=json.loads((app/'desktop/posix-dependencies.json').read_text())
+    specs=lock['platforms'][name]
+    upstream=json.loads((app/'dependencies.json').read_text())
+    bootstrap(upstream,app/'tools/runtime-diagnostics.patch')
+    package_dependencies(ROOT,app,upstream,source_report)
     if a.covers is not None:
         cover_root=a.covers.resolve()
         if cover_root==ROOT or ROOT in cover_root.parents:
@@ -126,19 +133,6 @@ def main():
                 if stream.read(8)!=b'\x89PNG\r\n\x1a\n':
                     raise ValueError(f'Invalid PNG launcher cover: {cover}')
             shutil.copy2(cover,cover_destination/name)
-    payload=resources/'payload'
-    app=payload/'app'
-    app.mkdir(parents=True)
-    files=subprocess.check_output(['git','ls-files','-z'],cwd=ROOT,text=True).split('\0')
-    for rel in filter(None,files):
-        target=app/rel
-        target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(ROOT/rel,target)
-    for name in ['runtime','src']:
-        shutil.copytree(ROOT/'.local/saturn-recomp'/name,app/'.local/saturn-recomp'/name,ignore=shutil.ignore_patterns('__pycache__','*.pyc','.git'))
-    for name in ['LICENSE','THIRD_PARTY.md']:
-        shutil.copy2(ROOT/'.local/saturn-recomp'/name,app/'.local/saturn-recomp'/name)
-    shutil.copytree(ROOT/'.local/controllerdb',app/'.local/controllerdb',ignore=shutil.ignore_patterns('.git'))
     for component in ['python','zig','cmake']:
         source=next(unpack(cache,component,specs[component]).iterdir())
         if component=='cmake' and sys.platform=='darwin':source=source/'CMake.app/Contents'
@@ -204,15 +198,15 @@ def main():
     shutil.copytree(sources['mame']/'docs/legal',licenses/'MAME-legal')
     # Corresponding pinned source for the separately invoked CHD tool travels with it.
     run(['git','-C',sources['mame'],'archive','--format=tar.gz','--prefix=mame/','-o',licenses/'MAME-source.tar.gz','HEAD'])
-    shutil.copy2(ROOT/'LICENSE',resources/'LICENSE.txt')
-    shutil.copy2(ROOT/'THIRD_PARTY.md',resources/'THIRD_PARTY.md')
+    shutil.copy2(app/'LICENSE',resources/'LICENSE.txt')
+    shutil.copy2(app/'THIRD_PARTY.md',resources/'THIRD_PARTY.md')
     dependencies=dict(platform=sys.platform,arch=arch,archives=specs,git=lock['git'])
     h=hashlib.sha256()
     for file in sorted([f for f in app.rglob('*') if f.is_file()]+[f for f in shaders.iterdir() if f.is_file()]):
         h.update(file.relative_to(payload).as_posix().encode())
         h.update(bytes.fromhex(sha(file)))
     h.update(json.dumps(dependencies,sort_keys=True).encode())
-    manifest=dict(version=lock['version'],platform=sys.platform,arch=arch,build_id=h.hexdigest()[:16],dependencies=dependencies,
+    manifest=dict(source=source_report,version=lock['version'],platform=sys.platform,arch=arch,build_id=h.hexdigest()[:16],dependencies=dependencies,
                   gameplay_validation='unavailable on this platform: no game fixtures shipped or uploaded',game_data_included=False,generated_game_code_included=False)
     (payload/'package.json').write_text(json.dumps(manifest,indent=2)+'\n')
     script='#!/bin/sh\nset -eu\nHERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\n'
@@ -231,9 +225,10 @@ def main():
     executable.chmod(0o755)
     bootstrap_exe=executable if sys.platform=='darwin' else package/'SFIII Native'
     minimum_os=['-mmacosx-version-min=13.0'] if sys.platform=='darwin' else []
-    run([payload/'compiler/bin/cc',ROOT/'native/launcher-bootstrap.c',*minimum_os,'-O2','-o',bootstrap_exe])
+    run([payload/'compiler/bin/cc',app/'native/launcher-bootstrap.c',*minimum_os,'-O2','-o',bootstrap_exe])
     (resources/'START HERE.txt').write_text('Shining Force III Native '+lock['version']+'\n\nOpen the SFIII Native application/launcher. Choose a registered Scenario 1, 2 or 3 CUE/CHD and a separate external data folder. Click Prepare game, then Play.\n\nThe compiler, Python, SDL, CMake, Ninja and CHD converter are bundled. No game data or BIOS is included. Preparation stays local.\n\n9x rendering, optional four-sample SSAA, five display filters, vertex precision and sharper backgrounds are available in the game menu. For widescreen use original graphics (AI graphics Off).\n\nExperimental platform candidate: native unit/build checks are separate from gameplay validation. Real-disc gameplay and hardware GPU/controller/audio checks on this OS remain unvalidated unless specifically documented. Keep backups of saves; native states are build-specific. On macOS this app is ad-hoc signed and not Apple notarized.\n',encoding='utf-8')
     inventory={f.relative_to(resources).as_posix():sha(f) for f in resources.rglob('*') if f.is_file()}
+    verify_payload(app,source_report,inventory)
     (resources/'PACKAGE-FILES.json').write_text(json.dumps(inventory,indent=2)+'\n')
     (out/'package-path.txt').write_text(str(package))
     print(json.dumps(manifest),flush=True)

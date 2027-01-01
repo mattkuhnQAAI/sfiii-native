@@ -25,11 +25,12 @@ class Launcher : Form {
         return result;
     }
     // Stable stored keys retain older users' Scenario 2/3 folders.
-    static readonly int[] Scenarios = {1,2,3,1};
-    static readonly int[] DisplayGames = {0,3,1,2};
-    static readonly string[] DataSuffixes = {"", "-Scenario2-v24", "-Scenario3-v25_1", "-Scenario1-Translated"};
+    static readonly int[] Scenarios = {1,2,3,1,4,4};
+    static readonly int[] DisplayGames = {0,3,1,2,4,5};
+    static readonly string[] DataSuffixes = {"", "-Scenario2-v24", "-Scenario3-v25_1", "-Scenario1-Translated", "-Premium-Japanese", "-Premium-Translated"};
     int ProfileGame(string identifier) {
         int scenario=ProfileScenario(identifier);
+        if(scenario==4)return identifier=="premium-jp"?4:identifier=="premium-en"?5:-1;
         return scenario<1 || scenario>3 ? -1 : scenario==1 && identifier!=Profiles[0] ? 3 : scenario-1;
     }
     void SelectGame(int key) {gameChoice.SelectedIndex=Array.IndexOf(DisplayGames,key);}
@@ -47,7 +48,7 @@ class Launcher : Form {
     readonly Image[] covers = new Image[4];
     readonly Panel featuredCover = new Panel();
     readonly Label featuredScenario = new Label(), featuredTitle = new Label(), featuredCharacter = new Label(), artworkStatus = new Label();
-    readonly Button scenarioOneEdition = new Button();
+    readonly Button editionButton = new Button();
     static readonly string[] ScenarioTitles = {"God Warrior of the Kingdom", "Target: Child of God", "Bulzome Rising", "Premium Disc"};
     static readonly string[] Characters = {"Synbios", "Medion", "Julian", ""};
     static readonly Color Ink = Color.FromArgb(8,15,29), PanelBlue = Color.FromArgb(15,26,46),
@@ -165,7 +166,7 @@ class Launcher : Form {
                 ScaleRect(new Rectangle(98,11,204,20),scale),Gold,TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g,ScenarioTitles[index],title,ScaleRect(new Rectangle(98,32,208,42),scale),
                 Cream,TextFormatFlags.WordBreak|TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g,index==3?"Reserved for future support":Characters[index],detail,
+            TextRenderer.DrawText(g,index==3?"Japanese / Translated":Characters[index],detail,
                 ScaleRect(new Rectangle(98,78,206,22),scale),Muted,TextFormatFlags.NoPadding);
         }
         if(selected)DrawFairy(g,scale);
@@ -174,11 +175,11 @@ class Launcher : Form {
     void RefreshArtwork() {
         int index=Scenarios[activeGame]-1;
         featuredCover.Invalidate();
-        featuredScenario.Text="SCENARIO "+(index+1)+(index==0?(activeGame==3?"   /   TRANSLATED":"   /   ORIGINAL USA"):"");
+        featuredScenario.Text=index==3?(activeGame==4?"BONUS DISC   /   JAPANESE":"BONUS DISC   /   TRANSLATED"):"SCENARIO "+(index+1)+(index==0?(activeGame==3?"   /   TRANSLATED":"   /   ORIGINAL USA"):"");
         featuredTitle.Text=ScenarioTitles[index];
         featuredCharacter.Text=Characters[index];
-        scenarioOneEdition.Visible=index==0;
-        scenarioOneEdition.Text=activeGame==3?"Use original USA":"Use translated edition";
+        editionButton.Visible=index==0 || index==3;
+        editionButton.Text=activeGame==5?"Use Japanese edition":activeGame==3?"Use original USA":"Use translated edition";
         artworkStatus.Text=File.Exists(Path.Combine(work.Text,"ai-packs.json"))?"Packs attached":"Original artwork";
         foreach(var card in scenarioCards)card.Invalidate();
     }
@@ -207,7 +208,7 @@ class Launcher : Form {
         heading.TextAlign=ContentAlignment.MiddleCenter;heading.Font=new Font("Georgia",27,FontStyle.Bold);
 
         gameChoice.DropDownStyle=ComboBoxStyle.DropDownList;
-        gameChoice.Items.AddRange(new object[]{"Scenario 1 \u2014 original USA","Scenario 1 \u2014 translated (experimental)","Scenario 2","Scenario 3"});
+        gameChoice.Items.AddRange(new object[]{"Scenario 1 \u2014 original USA","Scenario 1 \u2014 translated (experimental)","Scenario 2","Scenario 3","Premium Disc - Japanese","Premium Disc - translated"});
         gameChoice.SelectedIndex=0;
         gameChoice.Visible=false;gameChoice.TabStop=false;
         surface.Controls.Add(gameChoice);
@@ -224,10 +225,10 @@ class Launcher : Form {
             var card=scenarioCards[index];
             card.SetBounds(20,88+index*131,339,112);
             card.FlatStyle=FlatStyle.Flat;card.FlatAppearance.BorderSize=0;
-            card.AccessibleName=index==3?"Premium Disc, reserved":"Scenario "+(index+1)+", "+ScenarioTitles[index];
-            card.Enabled=index!=3;card.TabStop=index!=3;
+            card.AccessibleName=index==3?"Premium Disc":"Scenario "+(index+1)+", "+ScenarioTitles[index];
+            card.TabStop=true;
             card.Paint+=delegate(object sender,PaintEventArgs e){PaintCard(card,index,e.Graphics);};
-            if(index!=3)card.Click+=delegate {SelectGame(index==0 && activeGame==3?3:index);};
+            card.Click+=delegate {SelectGame(index==3?(activeGame==4?4:5):index==0 && activeGame==3?3:index);};
             surface.Controls.Add(card);
         }
 
@@ -245,7 +246,7 @@ class Launcher : Form {
         foreach(var label in new[]{featuredScenario,featuredTitle,featuredCharacter}) {
             label.BackColor=Color.Transparent;surface.Controls.Add(label);
         }
-        ButtonAt(scenarioOneEdition,"Use translated edition",587,242,206,delegate {SelectGame(activeGame==3?0:3);});
+        ButtonAt(editionButton,"Use translated edition",587,242,206,delegate {SelectGame(activeGame==5?4:activeGame==4?5:activeGame==3?0:3);});
 
         foreach(var entry in new[]{cue,work}) {
             entry.BackColor=Ink;entry.ForeColor=Cream;entry.BorderStyle=BorderStyle.FixedSingle;
@@ -330,6 +331,7 @@ class Launcher : Form {
     }
     bool Ready() {
         try {
+            if(File.Exists(Path.Combine(work.Text,"preparation","pending-build.txt")))return false;
             var prepared=Read(Path.Combine(work.Text,"desktop-ready.json"));
             string preparedCue=(string)prepared["cue"];
             string source=prepared.ContainsKey("source") ? (string)prepared["source"] : preparedCue;
@@ -352,16 +354,16 @@ class Launcher : Form {
         graphics.Enabled=ready && !playing;originalGraphics.Enabled=ready && !playing && File.Exists(Path.Combine(work.Text,"ai-packs.json"));
         gameChoice.Enabled=!playing;prepare.Enabled=packageId!=null && !playing;selectDisc.Enabled=selectWork.Enabled=cue.Enabled=work.Enabled=!playing;
         compatibility.Enabled=prepare.Enabled;
-        scenarioOneEdition.Enabled=!playing;
-        for(int index=0;index<3;++index)scenarioCards[index].Enabled=!playing;
+        editionButton.Enabled=!playing;
+        for(int index=0;index<scenarioCards.Length;++index)scenarioCards[index].Enabled=!playing;
         cancel.Enabled=false;
         state.Text=packageId==null ? "Extract the complete application ZIP before running it." : playing ? "Game running. Close the game to change setup or import saves." : ready ? "Ready to play." : "Select your CUE or CHD image and click Prepare game.";
     }
     void SetBusy(bool value) {
         busy=value;gameChoice.Enabled=!value;prepare.Enabled=play.Enabled=controller.Enabled=import.Enabled=graphics.Enabled=originalGraphics.Enabled=selectDisc.Enabled=selectWork.Enabled=cue.Enabled=work.Enabled=!value;
         compatibility.Enabled=!value;
-        scenarioOneEdition.Enabled=!value;
-        for(int index=0;index<3;++index)scenarioCards[index].Enabled=!value;
+        editionButton.Enabled=!value;
+        for(int index=0;index<scenarioCards.Length;++index)scenarioCards[index].Enabled=!value;
         cancel.Enabled=value;progress.Style=value ? ProgressBarStyle.Marquee : ProgressBarStyle.Continuous;progress.Value=0;
         if(!value)RefreshReady();
     }
@@ -376,6 +378,7 @@ class Launcher : Form {
             string python=Path.Combine(root,"payload","python","python.exe"),script=Path.Combine(root,"payload","app","desktop","prepare.py");
             string destination=testOnly ? Path.Combine(work.Text,"compatibility-tests",Guid.NewGuid().ToString("N").Substring(0,12)) : work.Text;
             string arguments="-X utf8 -B "+Quote(script)+" --cue "+Quote(cue.Text)+" --work "+Quote(destination)+" --scenario "+Scenarios[activeGame];
+            if(activeGame>=4)arguments+=" --premium-edition "+(activeGame==4?"jp":"en");
             if(testOnly) {
                 arguments+=" --compatibility-test";
                 string dat=Path.Combine(work.Text,"redump-saturn.dat");
@@ -479,7 +482,7 @@ class Launcher : Form {
                 form.activeGame=wanted;
                 form.RefreshReady();
                 if(!form.Ready() || !form.play.Enabled || !form.controller.Enabled || !form.import.Enabled || !form.graphics.Enabled || form.originalGraphics.Enabled!=File.Exists(Path.Combine(testRoot,"ai-packs.json"))) {File.WriteAllText(Path.Combine(testRoot,"play-failed.txt"),"Prepared controls are not ready");Environment.ExitCode=1;form.Close();return;}
-                if(form.gameChoice.SelectedIndex!=Array.IndexOf(DisplayGames,form.activeGame) || !form.gameChoice.Text.Contains("Scenario "+Scenarios[form.activeGame])) {File.WriteAllText(Path.Combine(testRoot,"play-failed.txt"),"Prepared game selection is incorrect");Environment.ExitCode=1;form.Close();return;}
+                if(form.gameChoice.SelectedIndex!=Array.IndexOf(DisplayGames,form.activeGame) || !form.gameChoice.Text.Contains(form.activeGame>=4?"Premium Disc":"Scenario "+Scenarios[form.activeGame])) {File.WriteAllText(Path.Combine(testRoot,"play-failed.txt"),"Prepared game selection is incorrect");Environment.ExitCode=1;form.Close();return;}
                 form.Refresh();form.gameChoice.Refresh();Application.DoEvents();
                 using(var image=new Bitmap(form.Width,form.Height)) {form.DrawToBitmap(image,new Rectangle(Point.Empty,form.Size));image.Save(Path.Combine(testRoot,"ready-launcher.png"));}
                 form.Play(null,EventArgs.Empty);
@@ -501,7 +504,11 @@ class Launcher : Form {
                         if(form.covers[scenario]==null || Scenarios[form.activeGame]!=scenario+1)
                             throw new Exception("Embedded Scenario "+(scenario+1)+" cover was not displayed");
                     }
-                    if(form.covers[3]==null)throw new Exception("Embedded Premium Disc cover is missing");
+                    form.scenarioCards[3].PerformClick();
+                    if(form.covers[3]==null || form.activeGame!=5)throw new Exception("Premium Disc selection failed");
+                    string english=form.work.Text;
+                    form.editionButton.PerformClick();
+                    if(form.activeGame!=4 || form.work.Text==english)throw new Exception("Premium Disc edition isolation failed");
                     form.SelectGame(0);
                 }
                 if(form.cancel.Bounds.IntersectsWith(form.progress.Bounds))

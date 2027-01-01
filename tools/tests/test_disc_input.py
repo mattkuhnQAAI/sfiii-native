@@ -26,7 +26,7 @@ class DiscInputTests(unittest.TestCase):
             identity = next(key for key in MODDED_DISCS if key.startswith(prefix))
             data, programs, _ = MODDED_DISCS[identity]
             for size, filename in layouts.items():
-                manifest = {'files': {'1ST.BIN': {'size': size}}}
+                manifest = {'files': {'/1ST.BIN': {'size': size}}}
                 with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder, \
                      patch('disc_profile.content_id', return_value=identity), \
                      patch('disc_profile.data_track_id', return_value=data) as track, \
@@ -43,7 +43,11 @@ class DiscInputTests(unittest.TestCase):
                     track.return_value = 'changed'
                     self.assertIsNone(modded_profile_id(manifest, identity))
                     track.return_value = data
-                    manifest['files']['1ST.BIN']['size'] += 1
+                    # Only the root boot file selects a layout.
+                    nested = {'files': {'/DATA/1ST.BIN': {'size': size}}}
+                    self.assertIsNone(modded_profile_id(nested, identity))
+                    self.assertIsNone(modded_profile_id({'files': {}}, identity))
+                    manifest['files']['/1ST.BIN']['size'] += 1
                     self.assertIsNone(modded_profile_id(manifest, identity))
 
     def test_chd_extracts_once_and_revalidates_cache(self):
@@ -109,6 +113,42 @@ class DiscInputTests(unittest.TestCase):
             for key in ('files','audio','ip_sha1'):
                 changed={**manifests[1],key:'different contents'}
                 with self.assertRaisesRegex(ValueError,'Unsupported disc contents'):identify(disc,changed,root)
+
+    def test_product_alias_preserves_inventory_and_rejects_other_changes(self):
+        import hashlib
+        from disc_profile import data_track_id
+        original = b'A'*32 + b'SF3TRANS  ' + b'V25.1 ' + b'B'*4000
+        def inventory(raw):
+            return dict(ip_sha1=hashlib.sha1(raw).hexdigest(), product=raw[32:42].decode().rstrip(),
+                        version='V25.1', files={'1ST.BIN': {'size': 64}}, audio={})
+        known = inventory(original)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            profiles = root/'profiles'
+            profiles.mkdir()
+            for scenario in (1, 2, 3, 4):
+                profile = dict(id='test', product='SF3TRANS', scenario=scenario,
+                               content_sha256=content_id(known))
+                if scenario == 3:
+                    profile.update(data_track_sha256=data_track_id(known))
+                (profiles/'test.json').write_text(json.dumps(profile))
+                for label in (b'ANY-ID-123', b'          ', b'6106979   '):
+                    boot = original[:32] + label + original[42:]
+                    actual = inventory(boot)
+                    disc = types.SimpleNamespace(ip=types.SimpleNamespace(raw=boot, product='other', version='V25.1'))
+                    self.assertEqual(identify(disc, actual, profiles)[1], profile)
+                    self.assertNotEqual(content_id(actual), content_id(known))
+                    (root/'manifest.json').write_text(json.dumps(actual))
+                    (root/'inventory-boot.bin').write_bytes(boot)
+                    self.assertEqual(verify_inventory(root, profile), actual)
+                    (root/'inventory-boot.bin').write_bytes(original)
+                    with self.assertRaises(ValueError):
+                        verify_inventory(root, profile)
+                    with self.assertRaises(ValueError):
+                        identify(disc, dict(actual, files={}), profiles)
+                    disc.ip.raw = boot[:42] + b'X' + boot[43:]
+                    with self.assertRaises(ValueError):
+                        identify(disc, inventory(disc.ip.raw), profiles)
 
     def test_reviewed_data_track_accepts_audio_variant_only(self):
         from disc_profile import data_track_id

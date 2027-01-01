@@ -48,12 +48,28 @@ class DesktopTests(unittest.TestCase):
             root=Path(d);payload=root/'payload';payload.mkdir();work=root/'game';work.mkdir()
             (payload/'package.json').write_text(json.dumps({'build_id':'synthetic'}))
             (root/'fake.cue').touch();(work/'native-build.txt').write_text('build-preserved')
-            for selected in (1,2,3):
-                for actual in (1,2,3):
+            for selected in (1,2,3,4):
+                for actual in (1,2,3,4):
                     if selected==actual:continue
                     with self.subTest(selected=selected,actual=actual),patch.object(worker,'PAYLOAD',payload),patch.object(worker,'PACKAGE',root/'app'),patch.object(worker,'ensure_game_stopped'),patch.object(worker,'disc_revision',return_value={'scenario':actual}),contextlib.redirect_stdout(io.StringIO()):
                         with self.assertRaisesRegex(ValueError,'Scenario '+str(actual)):worker.prepare(root/'fake.cue',work,selected)
             self.assertEqual((work/'native-build.txt').read_text(),'build-preserved')
+
+    def test_premium_edition_mismatch_stops_before_preparation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            payload = root/'payload'
+            payload.mkdir()
+            (payload/'package.json').write_text(json.dumps({'build_id':'synthetic'}))
+            cue = root/'premium.cue'
+            cue.touch()
+            for choice, disc in [('en','jp'), ('jp','en')]:
+                with patch.object(worker,'PAYLOAD',payload), patch.object(worker,'PACKAGE',root/'app'), \
+                     patch.object(worker,'ensure_game_stopped'), contextlib.redirect_stdout(io.StringIO()), \
+                     patch.object(worker,'disc_revision',return_value={'scenario':4,'id':'premium-'+disc}):
+                    with self.assertRaisesRegex(ValueError, 'Premium Disc edition'):
+                        worker.prepare(cue,root/'game',4,premium_edition=choice)
+            self.assertFalse((root/'game'/'preparation').exists())
 
     def test_another_revision_cannot_reuse_live_save_folder(self):
         with tempfile.TemporaryDirectory() as d:

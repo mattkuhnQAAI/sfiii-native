@@ -3,9 +3,11 @@
   "game": "Shining Force III: Premium Disc",
   "system": "Saturn",
   "type": "recomp",
-  "status": "in-progress",
+  "status": "released",
   "targets": [
-    "Windows"
+    "Windows",
+    "Linux",
+    "macOS"
   ],
   "approach": "Static recompilation of SH-2 programs to C++ with a native Saturn hardware runtime.",
   "original": [
@@ -24,6 +26,6 @@
       "name": "mattkuhnQAAI"
     }
   ],
-  "notes": "Experimental native Windows builds of the original Japanese and v25.1 translated Premium Disc have passed local checks covering startup, six content menus and the first-battle route. Broader content, save compatibility and other platforms remain unvalidated. Not included in the current public launcher release.",
+  "notes": "Included in the v1.0.0 launcher. Both Premium Disc editions passed Windows checks for startup, six menus and the first battle. Broader content, save compatibility and Premium Disc gameplay on Linux and Apple Silicon remain unverified.",
   "toolchain": "saturn-recomp"
 }

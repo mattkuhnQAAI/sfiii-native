@@ -65,7 +65,7 @@ def modded_profile_id(manifest, identity):
     data, programs, layouts = record
     if data_track_id(manifest) != data or program_candidates_id(manifest) != programs:
         return None
-    return layouts.get(manifest['files'].get('1ST.BIN', {}).get('size'))
+    return layouts.get(manifest['files'].get('/1ST.BIN', {}).get('size'))
 
 def compatibility_profile(manifest, profiles=ROOT/'profiles'):
     """Choose a reviewed mapping for an isolated test of a changed data disc."""
@@ -142,14 +142,36 @@ def unregistered_report(disc, manifest, profiles=ROOT/'profiles', *, redump_dat=
             report['redump'] = dict(status='DAT comparison unavailable', error=type(error).__name__)
     return report
 
+def boot_bytes(disc):
+    raw = getattr(disc.ip, 'raw', b'')
+    return raw[:getattr(disc.ip, 'ip_size', 0) or len(raw)]
+
+def product_variants(manifest, boot, products):
+    """Reconstruct known labels in memory. Never change the actual build ID."""
+    if len(boot) < 48 or hashlib.sha1(boot).hexdigest() != manifest.get('ip_sha1'):
+        return
+    for product in sorted(set(products)):
+        label = product.encode('latin-1')
+        if not 0 < len(label) <= 10:
+            continue
+        canonical = boot[:32] + label.ljust(10, b' ') + boot[42:]
+        yield dict(manifest, product=product, ip_sha1=hashlib.sha1(canonical).hexdigest())
+
+def matching_records(manifest, records):
+    identity = content_id(manifest)
+    mapping = modded_profile_id(manifest, identity)
+    exact = [(path, p) for path, p in records if p.get('content_sha256') == identity or (mapping and p.get('id') == mapping)]
+    return exact or [(path, p) for path, p in records if matches_data_track(manifest, p)]
+
 def identify(disc, manifest, profiles=ROOT/'profiles'):
     identity = content_id(manifest)
     records = registered_profiles(profiles)
-    mapping = modded_profile_id(manifest, identity)
-    for path, profile in records:
-        if profile.get('content_sha256') == identity or profile['id'] == mapping:
-            return path, profile
-    matches = [(path, profile) for path, profile in records if matches_data_track(manifest, profile)]
+    matches = matching_records(manifest, records)
+    if not matches:
+        products = (p.get('product', '') for _, p in records)
+        matches = list({path: (path, p)
+                        for variant in product_variants(manifest, boot_bytes(disc), products)
+                        for path, p in matching_records(variant, records)}.values())
     if len(matches) == 1:
         return matches[0]
     raise ValueError('Unsupported disc contents (unregistered revision): '+disc.ip.product+' '+disc.ip.version+
@@ -159,10 +181,13 @@ def identify(disc, manifest, profiles=ROOT/'profiles'):
 def verify_inventory(work, profile):
     manifest = json.loads((Path(work)/'manifest.json').read_text())
     if profile.get('content_sha256'):
-        identity = content_id(manifest)
-        mapping = modded_profile_id(manifest, identity)
-        if (identity != profile['content_sha256'] and not matches_data_track(manifest, profile)
-                and (not mapping or mapping != profile.get('id'))):
+        records = [(None, profile)]
+        if not matching_records(manifest, records):
+            header = Path(work)/'inventory-boot.bin'
+            boot = header.read_bytes() if header.is_file() and header.stat().st_size <= 32768 else b''
+            variants = product_variants(manifest, boot, [profile.get('product', '')])
+            if any(matching_records(v, records) for v in variants):
+                return manifest
             raise ValueError('Inventory contents do not match the selected revision profile')
     else:
         hashes = json.loads((Path(work)/'hashes.json').read_text())

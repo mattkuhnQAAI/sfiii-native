@@ -6,7 +6,7 @@ import json
 import pathlib
 import sys
 from pathlib import PurePosixPath
-from disc_profile import compatibility_profile, identify, content_id, unregistered_report
+from disc_profile import boot_bytes, compatibility_profile, identify, content_id, unregistered_report
 
 def digest(path):
     with path.open('rb') as stream:
@@ -53,6 +53,7 @@ def main():
         candidate = True
         (out / 'compatibility-profile.json').write_text(json.dumps(profile, indent=2), encoding='utf-8')
     (out / 'disc-info.txt').write_text(disc.ip.describe(), encoding='utf-8')
+    (out / 'inventory-boot.bin').write_bytes(boot_bytes(disc))
     (out / 'manifest.json').write_text(json.dumps(contents, indent=2), encoding='utf-8')
     (out / 'revision.json').write_text(json.dumps(dict(profile=profile_path.name, title=profile['title'], scenario=profile['scenario'], disc_content_sha256=content_id(contents), compatibility_candidate=candidate),indent=2),encoding='utf-8')
     tracks = [a.cue] + [a.cue.parent / line.split('"')[1] for line in a.cue.read_text().splitlines() if line.strip().startswith('FILE "')]

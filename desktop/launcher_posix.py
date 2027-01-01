@@ -17,9 +17,9 @@ from ai_packs import install_selection, detach_selection
 from disc_profile import profile_scenario
 
 PROFILES = ('scenario1-usa-v1_001', 'scenario2-translation-v24', 'scenario3-translation-v25_1')
-DATA_FOLDERS = ('Scenario1-USA', 'Scenario2-v24', 'Scenario3-v25_1', 'Scenario1-Translated')
-SCENARIOS = (1,2,3,1)
-DISPLAY_GAMES = (0,3,1,2)
+DATA_FOLDERS = ('Scenario1-USA', 'Scenario2-v24', 'Scenario3-v25_1', 'Scenario1-Translated','Premium-Japanese','Premium-Translated')
+SCENARIOS = (1,2,3,1,4,4)
+DISPLAY_GAMES = (0,3,1,2,4,5)
 
 def data_root():
     if sys.platform == 'darwin':
@@ -47,7 +47,7 @@ class Launcher:
         self.covers = []
         self.cover_buttons = []
         for index, title in enumerate(('God Warrior of the Kingdom', 'Target: Child of God',
-                                       'Bulzome Rising', 'Premium Disc (reserved)')):
+                                       'Bulzome Rising', 'Premium Disc')):
             image_path = PAYLOAD/'launcher-covers'/f'scenario-{index+1}.png'
             image = None
             if image_path.is_file():
@@ -60,7 +60,7 @@ class Launcher:
             button.grid(row=0,column=index,sticky='nsew',padx=(0,5))
             cover_row.columnconfigure(index,weight=1)
             self.cover_buttons.append(button)
-        self.selection = ttk.Combobox(frame,state='readonly',values=['Scenario 1 — original USA','Scenario 1 — translated (experimental)','Scenario 2 — translated (experimental)','Scenario 3 — Japanese or translated (experimental)'])
+        self.selection = ttk.Combobox(frame,state='readonly',values=['Scenario 1 — original USA','Scenario 1 — translated (experimental)','Scenario 2 — translated (experimental)','Scenario 3 — Japanese or translated (experimental)','Premium Disc - Japanese','Premium Disc - translated'])
         self.selection.grid(row=2,column=1,sticky='ew',pady=5)
         ttk.Label(frame,text='Game').grid(row=2,column=0,sticky='w',padx=(0,12))
         self.cue, self.work = tk.StringVar(), tk.StringVar()
@@ -115,9 +115,9 @@ class Launcher:
         self.refresh()
 
     def choose_cover(self,index):
-        if self.process or index>=3:
+        if self.process or index>=4:
             return
-        slot=3 if index==0 and self.active==3 else index
+        slot=(4 if self.active==4 else 5) if index==3 else 3 if index==0 and self.active==3 else index
         self.selection.current(DISPLAY_GAMES.index(slot))
         self.change_game()
 
@@ -134,7 +134,7 @@ class Launcher:
             package=json.loads((PAYLOAD/'package.json').read_text())
             scenario=profile_scenario(ready['profile_id'],APP/'profiles')
             if scenario is None:return False
-            slot=3 if scenario==1 and ready['profile_id']!=PROFILES[0] else scenario-1
+            slot={'premium-jp':4,'premium-en':5}.get(ready['profile_id']) if scenario==4 else 3 if scenario==1 and ready['profile_id']!=PROFILES[0] else scenario-1
             return (ready['build_id']==package['build_id'] and slot==self.active
                     and common.sha(selected_build(work)/'saturn')==ready['executable_sha256'])
         except (OSError,ValueError,KeyError):return False
@@ -147,7 +147,7 @@ class Launcher:
         self.cancel.configure(state='normal' if busy and self.task=='prepare' else 'disabled')
         self.selection.configure(state='disabled' if busy else 'readonly')
         for index,button in enumerate(self.cover_buttons):
-            button.configure(state='disabled' if busy or index==3 else 'normal')
+            button.configure(state='disabled' if busy else 'normal')
             button.state(['pressed'] if index==SCENARIOS[self.active]-1 else ['!pressed'])
         for widget in self.entries:widget.configure(state='disabled' if busy else 'normal')
 
@@ -191,7 +191,7 @@ class Launcher:
 
     def prepare_game(self):
         self.start([PAYLOAD/'python/bin/python3','-X','utf8','-B',APP/'desktop/prepare_posix.py',
-                    '--cue',self.cue.get(),'--work',self.work.get(),'--scenario',str(SCENARIOS[self.active])],'prepare')
+                    '--cue',self.cue.get(),'--work',self.work.get(),'--scenario',str(SCENARIOS[self.active])]+(['--premium-edition','jp' if self.active==4 else 'en'] if self.active>=4 else []),'prepare')
 
     def play_game(self):
         self.start([PAYLOAD/'python/bin/python3','-X','utf8','-B',APP/'desktop/run_posix.py','--work',self.work.get()],'game')
@@ -290,7 +290,13 @@ if __name__=='__main__':
         assert str(ui.play['state'])=='disabled'
         if (PAYLOAD/'launcher-covers').exists():
             assert len(ui.covers)==4 and all(ui.covers)
-        assert ui.cover_buttons[3].instate(['disabled'])
+        assert not ui.cover_buttons[3].instate(['disabled'])
+        ui.choose_cover(3)
+        assert ui.active==5
+        translated=ui.work.get()
+        ui.selection.current(DISPLAY_GAMES.index(4))
+        ui.change_game()
+        assert ui.active==4 and ui.work.get()!=translated
         ui.choose_cover(2)
         assert ui.active==2
         ui.choose_cover(0)

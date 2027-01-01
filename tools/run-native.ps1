@@ -11,6 +11,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Work = [System.IO.Path]::GetFullPath($Work)
+if (Test-Path -LiteralPath (Join-Path $Work 'preparation/pending-build.txt')) {
+    throw 'Interrupted installation. Run Prepare again to recover.'
+}
 if (-not $Cue) {
     $config = Join-Path $Work 'game.json'
     if (-not (Test-Path -LiteralPath $config)) { throw 'Pass -Cue or prepare this work folder with tools/prepare-game.ps1 first.' }

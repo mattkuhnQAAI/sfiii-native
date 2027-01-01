@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True
@@ -69,6 +70,137 @@ def run(command, env, log, phase, cwd=None, progress=False):
     if proc.wait():
         raise RuntimeError('Preparation stopped during '+phase+'. See the local setup log for details.')
 
+WINDOWS_SCRIPTS = ('run-native.ps1','publish-replay-save.ps1','Launch Native SFIII.cmd',
+                   'Load Replay Checkpoint.cmd','Load Native State.cmd','Controller Setup.cmd',
+                   'Controller Test.cmd','Import Saturn Saves.cmd','import-saturn-save.ps1','import-saturn-save.py')
+
+
+def install_target(work, name):
+    # A recovery record must never be able to name saves or arbitrary paths.
+    if name not in (*WINDOWS_SCRIPTS, 'controller-setup.exe', 'SDL3.dll', 'gamecontrollerdb.txt',
+                    'CONTROLLER-DATABASE-LICENSE.txt', 'game.json', 'desktop-ready.json',
+                    'save-import-python.txt', 'ai-packs-helper.py') and not re.fullmatch(
+                        r'ai-profiles/[A-Za-z0-9_.-]+\.json', name):
+        raise ValueError('Invalid installation file.')
+    path = work/name
+    if path.resolve() != path or path.is_symlink():
+        raise ValueError('Unexpected link in installation files.')
+    return path
+
+
+def current_selection(work):
+    selector = work/'native-build.txt'
+    return selector.read_text().strip() if selector.exists() else None
+
+
+def recover_install(work):
+    pending = work/'preparation/pending-build.txt'
+    if pending.parent.resolve() != pending.parent or pending.is_symlink():
+        raise ValueError('Unexpected link in preparation directory.')
+    if not pending.exists():
+        return
+    build = pending.read_text()
+    if not re.fullmatch('build-desktop-[A-Za-z0-9_-]+',build):
+        raise ValueError('Invalid interrupted build selection.')
+    stage = pending.parent/build.removeprefix('build-desktop-')
+    record = json.loads((stage/'activation.json').read_text(encoding='utf-8'))
+    if stage.resolve() != stage or record['new_build'] != build:
+        raise ValueError('Unexpected recovery directory.')
+    if current_selection(work) != record['previous_build']:
+        raise RuntimeError('Build selection changed. Interrupted installation needs review.')
+    for name, (old, new) in reversed(record['files'].items()):
+        target = install_target(work,name)
+        staged = stage/'install'/name
+        if staged.resolve() != staged:
+            raise ValueError('Unexpected link in staged files.')
+        if staged.exists():  # Still staged or already moved back.
+            continue
+        current = sha(target)
+        if current == old:
+            continue
+        if current != new:
+            raise RuntimeError(f'Installation file changed during recovery: {target}')
+        if old is None:
+            os.replace(target,staged)
+        else:
+            prior = stage/'previous'/name
+            if prior.resolve() != prior or sha(prior) != old:
+                raise RuntimeError(f'Invalid installation backup: {prior}')
+            os.replace(prior,target)
+    os.replace(pending,stage/'rolled-back.txt')
+
+
+def publish_install(work, stage, build):
+    # The pending file becomes the selector in one rename, after all helpers
+    # and metadata. A killed worker leaves it for recovery under the next lock.
+    selector = work/'native-build.txt'
+    previous = current_selection(work)
+    install = stage/'install'
+    files = {}
+    # Install the standalone launch guard before updating other shared files.
+    for path in sorted(install.rglob('*'), key=lambda p: (p.name != 'run-native.ps1', p)):
+        if path.is_dir():
+            continue
+        name = path.relative_to(install).as_posix()
+        target = install_target(work,name)
+        new = sha(path)
+        old = None
+        if target.exists():
+            old = sha(target)
+            if old == new:
+                continue
+            prior = stage/'previous'/name
+            prior.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(target,prior)
+            if sha(prior) != old:
+                raise RuntimeError(f'Installation backup failed: {target}')
+        files[name] = (old,new)
+    atomic_json(stage/'activation.json',dict(previous_build=previous,new_build=build.name,
+                                            live_backups_replaced=False,files=files))
+    pending = work/'preparation/pending-build.txt'
+    selection = stage/'selection.txt'
+    selection.write_text(build.name,encoding='utf-8')
+    os.replace(selection,pending)
+    try:
+        for name in files:
+            target = work/name
+            target.parent.mkdir(exist_ok=True)
+            os.replace(install/name,target)
+        os.replace(pending,selector)
+    except Exception:
+        recover_install(work)
+        raise
+
+
+def candidate_paths(work, key):
+    # Called under the folder lock. CMake embeds paths, so keep the build in place.
+    if not re.fullmatch('[A-Za-z0-9_-]+', key):
+        raise ValueError('Invalid build key.')
+    selected = (current_selection(work) or '').casefold()
+    attempt = 1
+    while True:
+        name = key if attempt == 1 else f'{key}-{attempt}'
+        stage = work/'preparation'/name
+        build = work/('build-desktop-'+name)
+        if build.name.casefold() != selected and not os.path.lexists(stage) and not os.path.lexists(build):
+            stage.mkdir(parents=True)
+            build.mkdir()
+            return stage, build
+        attempt += 1
+
+
+def check_startup(exe, cue, stage, frames, env, log):
+    # Runtime logs append. Keep each attempt separate from previous evidence.
+    smoke = Path(tempfile.mkdtemp(prefix='boot-check-', dir=stage))
+    path = smoke/'run.log'
+    run([exe,'--headless','--cue',cue,'--save',smoke/'backup.bin','--settings','-',
+         '--vblanks',str(frames),'--out',smoke,'--log',path],env,log,'boot-check')
+    text = path.read_text(encoding='utf-8', errors='replace') if path.is_file() else ''
+    endpoint = f'stopped (VBlank limit) after {frames} VBlanks'
+    if text.count('stopped (') != 1 or not re.search(r'\b'+re.escape(endpoint)+r'(?=,|$)', text, re.M) or 'FATAL' in text:
+        raise RuntimeError(f'Startup did not reach the requested test frame cleanly. See {path}.')
+
+
 def checked_disc(cue, app=APP):
     cue = Path(cue).resolve(strict=True)
     if cue.suffix.lower() != '.cue':raise ValueError('Select the CUE file beside your disc tracks.')
@@ -126,13 +258,14 @@ def ensure_game_stopped(work):
     if result.returncode:raise RuntimeError('Could not check for a running game. Close the game and retry.')
     if result.stdout.strip():raise ValueError('Close the game before preparing this data folder.')
 
-def prepare(cue, work, scenario=None, *, compatibility_test=False, redump_dat=None):
+def prepare(cue, work, scenario=None, *, premium_edition=None, compatibility_test=False, redump_dat=None):
     manifest = json.loads((PAYLOAD/'package.json').read_text())
     build_id = manifest['build_id']
     work = external_work(work)
     work.mkdir(parents=True,exist_ok=not compatibility_test)
     ensure_game_stopped(work)
     with preparation_lock(work):
+        recover_install(work)
         status('identify','Checking your disc. Your files stay on this PC...')
         source = Path(cue).resolve(strict=True)
         with (work/'disc-input.log').open('w',encoding='utf-8') as disc_log:
@@ -141,6 +274,8 @@ def prepare(cue, work, scenario=None, *, compatibility_test=False, redump_dat=No
                    if compatibility_test else disc_revision(cue, work))
         if scenario is not None and profile['scenario'] != scenario:
             raise ValueError('The selected image belongs to Scenario '+str(profile['scenario'])+'. Choose that game in the launcher first.')
+        if premium_edition and profile['id'] != 'premium-'+premium_edition:
+            raise ValueError('Switch the Premium Disc edition to match the selected image.')
         if (work/'game.json').exists():
             previous = json.loads((work/'game.json').read_text())
             previous_content = previous.get('disc_content_sha256')
@@ -153,9 +288,7 @@ def prepare(cue, work, scenario=None, *, compatibility_test=False, redump_dat=No
             build_key = 'compatibility'
         elif profile['disc_content_sha256'] != profile['content_sha256']:
             build_key += '-' + profile['disc_content_sha256']
-        stage = work/'preparation'/build_key
-        stage.mkdir(parents=True,exist_ok=True)
-        build = work/('build-desktop-'+build_key)
+        stage, build = candidate_paths(work, build_key)
         python = PAYLOAD/'python/python.exe'
         cmake = PAYLOAD/'cmake/bin/cmake.exe'
         compiler = PAYLOAD/'compiler/bin'
@@ -192,14 +325,9 @@ def prepare(cue, work, scenario=None, *, compatibility_test=False, redump_dat=No
             run([cmake,'--build',build,'--target','saturn','controller_setup','controller_selftest','replay_checkpoint','--parallel',str(min(4,max(1,os.cpu_count() or 1)))],env,log,'build',progress=True)
             shutil.copyfile(PAYLOAD/'sdl/x86_64-w64-mingw32/bin/SDL3.dll',build/'SDL3.dll')
             status('check','Checking the prepared game...')
-            smoke = stage/'boot-check';smoke.mkdir(exist_ok=True)
             frames = profile.get('boot_check_vblanks',120)
-            run([build/'saturn.exe','--headless','--cue',cue,'--save',smoke/'backup.bin','--settings','-',
-                 '--vblanks',str(frames),'--out',smoke,'--log',smoke/'run.log'],env,log,'boot-check')
+            check_startup(build/'saturn.exe', cue, stage, frames, env, log)
             if compatibility_test:
-                boot_log = (smoke/'run.log').read_text(encoding='utf-8', errors='replace')
-                if f'stopped (VBlank limit) after {frames} VBlanks' not in boot_log:
-                    raise RuntimeError('Startup did not reach the requested test frame. See the local boot log.')
                 atomic_json(work/'compatibility-result.json', dict(
                     disc_content_sha256=profile['disc_content_sha256'], mapping_profile=profile['id'],
                     scenario=profile['scenario'], boot_frames=frames,
@@ -210,35 +338,34 @@ def prepare(cue, work, scenario=None, *, compatibility_test=False, redump_dat=No
                 return
             # Never copy test backups into live progress. Activate only after a successful build/check.
             status('install','Finishing setup...')
-            for name in ['controller_setup.exe']:
-                shutil.copyfile(build/name,work/'controller-setup.exe')
-            shutil.copyfile(build/'SDL3.dll',work/'SDL3.dll')
-            for name in ['run-native.ps1','publish-replay-save.ps1','Launch Native SFIII.cmd','Load Replay Checkpoint.cmd','Load Native State.cmd',
-                         'Controller Setup.cmd','Controller Test.cmd','Import Saturn Saves.cmd','import-saturn-save.ps1','import-saturn-save.py']:
-                shutil.copyfile(APP/'tools'/name,work/name)
+            install = stage/'install'
+            install.mkdir()
+            shutil.copyfile(build/'controller_setup.exe', install/'controller-setup.exe')
+            shutil.copyfile(build/'SDL3.dll',install/'SDL3.dll')
+            for name in WINDOWS_SCRIPTS:
+                shutil.copyfile(APP/'tools'/name,install/name)
             db = APP/'.local/controllerdb'
-            shutil.copyfile(db/'gamecontrollerdb.txt',work/'gamecontrollerdb.txt')
-            shutil.copyfile(db/'LICENSE',work/'CONTROLLER-DATABASE-LICENSE.txt')
-            old = (work/'native-build.txt').read_text().strip() if (work/'native-build.txt').exists() else None
-            atomic_json(stage/'activation.json',dict(previous_build=old,new_build=build.name,live_backups_replaced=False))
-            atomic_json(work/'game.json',dict(cue=str(cue),source=str(source),profile_id=profile['id'], disc_content_sha256=profile['disc_content_sha256']))
-            (work/'save-import-python.txt').write_text(str(python),encoding='utf-8')
-            shutil.copyfile(APP/'desktop/ai_packs.py',work/'ai-packs-helper.py')
-            (work/'ai-profiles').mkdir(exist_ok=True)
+            shutil.copyfile(db/'gamecontrollerdb.txt',install/'gamecontrollerdb.txt')
+            shutil.copyfile(db/'LICENSE',install/'CONTROLLER-DATABASE-LICENSE.txt')
+            atomic_json(install/'game.json',dict(cue=str(cue),source=str(source),profile_id=profile['id'], disc_content_sha256=profile['disc_content_sha256']))
+            (install/'save-import-python.txt').write_text(str(python),encoding='utf-8')
+            shutil.copyfile(APP/'desktop/ai_packs.py',install/'ai-packs-helper.py')
+            (install/'ai-profiles').mkdir(exist_ok=True)
             for artwork_profile in (APP/'profiles').glob('*.json'):
-                shutil.copyfile(artwork_profile,work/'ai-profiles'/artwork_profile.name)
-            selection = work/'native-build.txt.part';selection.write_text(build.name,encoding='utf-8');os.replace(selection,work/'native-build.txt')
-            atomic_json(work/'desktop-ready.json',dict(build_id=build_id,build_directory=build.name,profile_id=profile['id'],title=profile['title'],executable_sha256=sha(build/'saturn.exe'),cue=str(cue),source=str(source),version=manifest['version']))
+                shutil.copyfile(artwork_profile,install/'ai-profiles'/artwork_profile.name)
+            atomic_json(install/'desktop-ready.json',dict(build_id=build_id,build_directory=build.name,profile_id=profile['id'],title=profile['title'],executable_sha256=sha(build/'saturn.exe'),cue=str(cue),source=str(source),version=manifest['version']))
+            publish_install(work, stage, build)
         status('ready','Ready to play.')
 
 def main():
     p = argparse.ArgumentParser(__doc__)
     p.add_argument('--cue',type=Path,required=True);p.add_argument('--work',type=Path,required=True)
-    p.add_argument('--scenario',type=int,choices=[1,2,3])
+    p.add_argument('--premium-edition',choices=['jp','en'])
+    p.add_argument('--scenario',type=int,choices=[1,2,3,4])
     p.add_argument('--compatibility-test', action='store_true', help='Compile and boot in a new test folder without activating the game')
     p.add_argument('--redump-dat', type=Path, help='Local Saturn XML DAT for the compatibility test')
     a = p.parse_args()
-    try:prepare(a.cue,a.work,a.scenario,compatibility_test=a.compatibility_test,redump_dat=a.redump_dat);return 0
+    try:prepare(a.cue,a.work,a.scenario,premium_edition=a.premium_edition,compatibility_test=a.compatibility_test,redump_dat=a.redump_dat);return 0
     except Exception as error:
         status('error',str(error));return 1
 
