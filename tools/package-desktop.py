@@ -143,7 +143,7 @@ def main():
         'Windows 10/11 x64 with .NET Framework 4.8 and a Vulkan/Direct3D 12 capable GPU.\n'
         'Preparation is offline, can take several minutes, and needs several GB of free space.\n'
         'No disc images or extracted game assets are included. Keep this application folder: it contains the tools used by setup and save import.\n'
-        'Experimental alpha; complete-game compatibility is not certified.\n'
+        'Compatibility varies by edition. Full campaigns have not been verified.\n'
         'Your saves and checkpoints stay in the separate game-data folder.\n'
         'Controller setup and Import saves are available after preparation.\n'
         'This package is unsigned; Windows may show an unknown-publisher prompt.\n',encoding='utf-8')

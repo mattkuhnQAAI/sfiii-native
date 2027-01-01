@@ -11,6 +11,13 @@ sys.path.insert(0,str(ROOT/'tools'))
 import package_sources as sources
 
 
+def commit_fixture(root):
+    # Installed packages contain no Git history. Keep the test independent
+    # of the caller's checkout and configured author identity.
+    sources.git(root,'-c','user.name=Test','-c','user.email=test@example.invalid',
+                '-c','commit.gpgsign=false','commit','--allow-empty','-qm','fixture')
+
+
 class RuntimeTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -49,8 +56,10 @@ class RuntimeTests(unittest.TestCase):
             sources.compare_runtime(self.local,self.expected)
 
     def test_wrong_pin(self):
+        sources.git(self.local,'init','-q')
+        commit_fixture(self.local)
         with self.assertRaisesRegex(ValueError,'upstream runtime revision'):
-            sources.package_runtime(ROOT,'0'*40,ROOT/'unused',self.root/'out')
+            sources.package_runtime(self.local,'0'*40,self.local/'unused',self.root/'out')
 
     @unittest.skipUnless((ROOT/'.local/saturn-recomp/.git').exists(),'local runtime unavailable')
     def test_reconstruction_and_stale_header(self):
@@ -117,11 +126,11 @@ class SnapshotTests(unittest.TestCase):
             sources.package_source(self.root,self.base/'app',True)
 
     def test_release_refuses_dirty_checkout(self):
-        checkout = self.base/'checkout'
-        sources.git(ROOT,'clone','-q','--no-hardlinks',str(ROOT),checkout)
-        (checkout/'README.md').write_text('changed')
+        commit_fixture(self.root)
+        self.assertTrue(sources.snapshot(self.root,'release')[1]['passed'])
+        self.file.write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'clean'):
-            sources.package_source(checkout,self.base/'app',False)
+            sources.package_source(self.root,self.base/'app',False)
 
     def test_final_inventory_rejects_missing_changed_and_extra_files(self):
         app = self.base/'app'
