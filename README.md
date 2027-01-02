@@ -2,6 +2,30 @@
 
 Play Sega Saturn’s **Shining Force III** on Windows, Linux and Apple Silicon Macs. The launcher turns the SH-2 code on your own supported disc into a native game build. Preparation runs locally with bundled tools. You only need a CUE with its BIN tracks or a CHD.
 
+## French Scenario 1 test for [#32](https://github.com/mattkuhnQAAI/sfiii-native/issues/32)
+
+**Windows test branch.** The v1.0.0 download alone does not include this fix. No compiler setup is needed. The submitted inventory matches, but the French game still needs a real play test.
+
+1. Extract the [Windows v1.0.0 application](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v1.0.0/SFIII-Native-1.0.0-win64.zip) into a **new folder**. Leave your regular installation untouched.
+2. Download and extract [this branch ZIP](https://github.com/mattkuhnQAAI/sfiii-native/archive/refs/heads/codex/issue-32-french-translation.zip). Copy the two files below into the new application folder, replacing only those files.
+
+| From the branch | Destination relative to `SFIII Native.exe` |
+|---|---|
+| `tools/disc_profile.py` | `payload/app/tools/disc_profile.py` |
+| `desktop/prepare.py` | `payload/app/desktop/prepare.py` |
+
+3. Open **SFIII Native.exe**, choose **Scenario 1 → Use translated edition**, select your French CUE or CHD and choose a **new, empty game-data folder**. Click **Prepare game**, then **Play**.
+4. Please report in [#32](https://github.com/mattkuhnQAAI/sfiii-native/issues/32) whether preparation finishes, the opening plays and the first French dialogue appears correctly. If testing English V25 too, use a different empty folder. For errors, share the exact message and any new `unregistered-disc.json` after checking for personal paths. Please keep disc images and saves private.
+
+<details>
+<summary>Instructions en français</summary>
+
+Décompressez les deux archives ci-dessus dans des dossiers séparés. Dans la nouvelle copie de l’application Windows, remplacez uniquement les deux fichiers indiqués dans le tableau. Gardez votre installation habituelle intacte.
+
+Ouvrez **SFIII Native.exe**, choisissez **Scenario 1 → Use translated edition**, sélectionnez votre CUE ou CHD français et choisissez un nouveau dossier de données vide. Cliquez sur **Prepare game**, puis sur **Play**. Merci de préciser dans le ticket #32 si la préparation aboutit, si l’introduction démarre et si les premiers dialogues en français s’affichent correctement. Pour tester aussi la version anglaise V25, utilisez un autre dossier vide. Ne publiez ni le jeu ni vos sauvegardes.
+
+</details>
+
 ## What’s new in v1.0.0
 
 - **Premium Disc** now has Japanese and translated editions in the launcher. Select the fourth card, choose your edition and prepare it in a separate folder.
@@ -60,9 +84,15 @@ The launcher recognizes selected original and translated discs across all three 
 | Scenario 2 — Translation Project v25.1 on V2.000 | Experimental exact profile from contributor PR #16, separate from the locally migrated image above. Local gameplay validation unavailable. |
 | Scenario 3 — original Japanese GS-9203 V1.001 | Experimental. Local compilation and opening-route checks passed. Full campaign and save transfers remain unvalidated. |
 | Scenario 3 — Translation Project v25.1, Redump base | Experimental exact profile from contributor PR #16, separate from the previously supplied image. Local gameplay validation unavailable. |
-| V25.1 + V25+ default add-ons — Scenario 1 USA, Scenario 2 V1.003/V2.000, Scenario 3 Redump | Four experimental exact profiles from contributor PR #19. Experimental; another add-on selection produces a different identity and remains unregistered. Maintainer disc/gameplay fixtures unavailable. |
+| V25.1 + V25+ default add-ons — Scenario 1 USA, Scenario 2 V1.003/V2.000, Scenario 3 Redump | Four experimental exact profiles from contributor PR #19. Other add-on combinations must pass the layout checks. Maintainer disc/gameplay fixtures unavailable. |
 | Premium Disc — Japanese and translated | Experimental. Menu and battle coverage is limited. |
 | Other revisions | Exact matches or reviewed compatible layouts only. |
+
+### Fan translations
+
+Choose the edition your patch was built from and use a separate game-data folder. The launcher can recognize new dialogue and artwork on selected layouts across Scenarios 1–3 and both Premium Disc editions. It checks the boot header, file list and program fingerprints, then builds and checks startup locally. Changing an overlay, adding a file or replacing the boot program may require a new compatibility review.
+
+The V24-header Scenario 1 inventory in [#32](https://github.com/mattkuhnQAAI/sfiii-native/issues/32) has an experimental mapping. Identification has been checked against the submitted report. Compilation and gameplay on the French disc still need testing.
 
 Windows can test compatible program mappings in an isolated folder. Unknown revisions produce a local `unregistered-disc.json` report.
 

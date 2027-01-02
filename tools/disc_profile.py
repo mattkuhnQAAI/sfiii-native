@@ -67,6 +67,44 @@ def modded_profile_id(manifest, identity):
         return None
     return layouts.get(manifest['files'].get('/1ST.BIN', {}).get('size'))
 
+# Only artwork and root X5 dialogue banks can vary within a translation
+# family. Keep the complete file list, IP, 1ST.BIN, overlays, containers
+# and all other files pinned. Never use this as the build or save identity.
+def translation_layout_id(manifest):
+    files = manifest.get('files')
+    if not isinstance(files, dict) or '/1ST.BIN' not in files or not manifest.get('ip_sha1'):
+        return None
+    pinned = {}
+    for name, record in files.items():
+        if (re.fullmatch(r'/X5[A-Z0-9_]+\.BIN', name) or
+                name.endswith(('.SPR', '.MPD', '.CHR', '.CHP', '.TXT'))):
+            if (not isinstance(record, dict) or type(record.get('size')) is not int or record['size'] <= 0 or
+                    not isinstance(record.get('sha1'), str) or
+                    not re.fullmatch('[0-9a-f]{40}', record['sha1'])):
+                return None
+            pinned[name] = None
+        else:
+            pinned[name] = record
+    return content_id(dict(ip_sha1=manifest['ip_sha1'], files=pinned))
+
+
+TRANSLATION_LAYOUTS = {
+    'c84c66c676db3d2d9b4256987e68bff1c9000d7bd548b347f20c1746b21d14c6': 'premium-en',
+    '1217349982112aa68099f0c4c357ec339151f64e5e710b8b2dbf1f17acc595f3': 'premium-jp',
+    '3b81cb0f6e499ad984da05fb05d93327db1415ec50f3be126d7260dfc0ca627e': 'scenario1-translation-v25_1',
+    # Issue 32, V24 header. Experimental mapping, including seven distinct overlay hashes.
+    'c9699a5612872705c928899432b9cbf9a9ba4aa6dd4230f15bd46786f8b5ed56': 'scenario1-translation-v25_1',
+    '59b1c957d287440fbdcc68818239fd9062f2340d71e42141e7584a720ddf6e8f': 'scenario1-translation-v25_1-addons',
+    '322bc4c28373693163c71675bcc27315565048c8eb45d680aab677971426ff4d': 'scenario1-usa-v1_001',
+    'e5cfe44c1671ee2d705d1a546ba837bf56206ec21967e3499d9f92677aa68d61': 'scenario2-supplied-v1003',
+    'a51c7e8ab67c6dc3dd9ae62ba4d9d20e2c66845d69ff9ea7d2d9c11b000b39d3': 'scenario2-translation-v24',
+    '58e71556d54e91c0ac4faa5def4358bf8dd737c596fbb5bd3a82a0e85ceed925': 'scenario2-translation-v25_1-addons-v1_003',
+    '67ab559b873ce7514871185f2b2f77d2cc7b435eeba6d41a730a250f9b0320f0': 'scenario2-translation-v25_1-upgrade',
+    '64880543d359bcf12a2b3e1de22a91043e34fe60afae8cf0cfde29c707aad4fb': 'scenario3-japan-v1_001',
+    '02d524ade65ec9c2cccd0d1f6bb5571c729483e144ce4e97a2b39d6f61da6027': 'scenario3-translation-v25_1-addons-redump',
+    '88cfcbdd2b3681149783fcd880b73705213a083dd7799bccbf1994873f86ff42': 'scenario3-v25_1-clean-049666dd',
+}
+
 def compatibility_profile(manifest, profiles=ROOT/'profiles'):
     """Choose a reviewed mapping for an isolated test of a changed data disc."""
     programs = program_candidates_id(manifest)
@@ -161,7 +199,17 @@ def matching_records(manifest, records):
     identity = content_id(manifest)
     mapping = modded_profile_id(manifest, identity)
     exact = [(path, p) for path, p in records if p.get('content_sha256') == identity or (mapping and p.get('id') == mapping)]
-    return exact or [(path, p) for path, p in records if matches_data_track(manifest, p)]
+    matched = exact or [(path, p) for path, p in records if matches_data_track(manifest, p)]
+    if matched:
+        return matched
+    # Both launchers, probe and post-extraction verification use this rule.
+    # Retain the base content ID so the launcher isolates this build by its
+    # actual disc digest and refuses to reuse another edition's save folder.
+    layout = TRANSLATION_LAYOUTS.get(translation_layout_id(manifest))
+    if not layout:
+        return []
+    return [(path, dict(profile, translation_variant=True))
+            for path, profile in records if profile.get('id') == layout]
 
 def identify(disc, manifest, profiles=ROOT/'profiles'):
     identity = content_id(manifest)

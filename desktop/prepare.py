@@ -274,6 +274,8 @@ def prepare(cue, work, scenario=None, *, premium_edition=None, compatibility_tes
                    if compatibility_test else disc_revision(cue, work))
         if scenario is not None and profile['scenario'] != scenario:
             raise ValueError('The selected image belongs to Scenario '+str(profile['scenario'])+'. Choose that game in the launcher first.')
+        if profile.get('translation_variant'):
+            status('identify', 'Experimental translation match. Checking the game programs before installation...')
         if premium_edition and profile['id'] != 'premium-'+premium_edition:
             raise ValueError('Switch the Premium Disc edition to match the selected image.')
         if (work/'game.json').exists():
